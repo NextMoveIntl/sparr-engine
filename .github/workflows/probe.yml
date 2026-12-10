@@ -1,0 +1,44 @@
+name: probe (render speed)
+# Manual. Renders a slice of an existing 3D reel on the runner with software GL and reports
+# seconds per frame, so the render budget is a measurement, not a guess.
+on:
+  workflow_dispatch:
+    inputs:
+      composition: { description: Composition id, default: SparrPressReel }
+      frames: { description: "Frame range, e.g. 0-89", default: "600-689" }
+      concurrency: { description: Render concurrency, default: "2" }
+      gl: { description: "gl backend (swangle | angle-egl | swiftshader)", default: swangle }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: studio/package-lock.json }
+      - name: Machine
+        run: nproc; free -g | head -2; df -h / | tail -1
+      - name: Install
+        working-directory: studio
+        run: |
+          npm ci --no-audit --no-fund
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          npx remotion browser ensure
+      - name: Still (frame 0 and a mid frame)
+        working-directory: studio
+        run: |
+          mkdir -p out
+          /usr/bin/time -v npx remotion still ${{ inputs.composition }} out/f0.png --frame=0 --gl=${{ inputs.gl }} 2>&1 | tail -25
+          npx remotion still ${{ inputs.composition }} out/fmid.png --frame=900 --gl=${{ inputs.gl }} --scale=0.5
+      - name: Render slice
+        working-directory: studio
+        run: |
+          S=$(date +%s)
+          npx remotion render ${{ inputs.composition }} out/slice.mp4 --frames=${{ inputs.frames }} --concurrency=${{ inputs.concurrency }} --gl=${{ inputs.gl }} --muted --crf=16 --log=info 2>&1 | tail -15
+          E=$(date +%s)
+          R="${{ inputs.frames }}"; N=$(( ${R#*-} - ${R%-*} + 1 ))
+          echo "### ${{ inputs.composition }} on $(nproc) cores, gl=${{ inputs.gl }}, concurrency ${{ inputs.concurrency }}" >> $GITHUB_STEP_SUMMARY
+          echo "$N frames in $((E-S)) s = $(python3 -c "print(round(($E-$S)/$N,2))") s/frame. A 90 s reel (2700 frames) = $(python3 -c "print(round(($E-$S)/$N*2700/60))") min." >> $GITHUB_STEP_SUMMARY
+          cat $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with: { name: probe, path: studio/out, retention-days: 3 }

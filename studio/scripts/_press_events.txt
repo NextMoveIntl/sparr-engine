@@ -1,0 +1,240 @@
+
+
+def bell(d=1.9, f=1040.0):
+    """the ring bell: struck metal, inharmonic, long"""
+    t = tt(d)
+    parts = [(1.0, 1.0, 2.2), (2.0, 0.55, 3.0), (2.76, 0.4, 4.2), (5.4, 0.22, 6.5)]
+    s = sum(a * np.sin(2 * np.pi * f * k * t) * np.exp(-t * dc) for k, a, dc in parts)
+    return norm(s) * np.minimum(1, t / 0.002)
+
+
+def creak(d=0.5):
+    """ropes taking a back: a low thrum and a dry stretch"""
+    t = tt(d)
+    thr = np.sin(2 * np.pi * (62 + 20 * np.exp(-t * 9)) * t) * np.exp(-t * 7)
+    n = band(rng.standard_normal(len(t)), 240, 900) * np.exp(-t * 14) * 0.5
+    return norm(thr + n)
+
+
+def coin():
+    """what a step costs him: short and bright"""
+    return glint([1568, 2093, 3136], 0.34, 10, [0.5, 0.35, 0.18])
+
+
+def crowd(d, f0=350, f1=2200):
+    """a house full of people, far off: a band of noise that never sits still"""
+    n = int(SR * d)
+    x = band(rng.standard_normal((n, 2)), f0, f1)
+    lfo = lowp(rng.standard_normal((n, 2)), 3.0)
+    lfo = lfo / (np.abs(lfo).max() + 1e-9)
+    return x * (0.7 + 0.3 * lfo)
+
+
+S = np.zeros((N, 2))
+t = np.arange(N) / SR
+ph = U["phone"]
+
+# the room: a faint hum under the gym; it drops out at «بس…», is heavier in Las Vegas, and is
+# gone under the phone and the end card
+room = lowp(rng.standard_normal((N, 2)), 240) * 0.02
+lvl = np.interp(
+    t,
+    [0, 0.5, DA["stop"] - 0.1, DA["stop"] + 0.4, DA["lane"] - 0.2, DA["lane"] + 0.4, CUT["F"] - 0.1, CUT["F"] + 0.3, CUT["G"] - 0.1, CUT["G"] + 0.3, ph["in"] - 0.7, ph["in"] - 0.3, ph["out"], ph["out"] + 0.4, U["endIn"], U["endIn"] + 0.5, END],
+    [0, 1, 1, 0.2, 0.2, 1, 1, 1.8, 1.8, 1, 1, 0, 0, 1, 1, 0.3, 0.3],
+)
+S += room * lvl[:, None]
+
+# punches: air on every one (slow ones drawn out and quieter)
+for p in cues["punches"]:
+    k = (0.92 + 0.16 * rng.random()) / (1 if p["slow"] <= 1.2 else p["slow"] * 0.55)
+    g = 0.07 * min(1.3, p["power"]) * (0.7 if p["slow"] > 1.2 else 1)
+    put(S, pitch(AIR, k), p["t"] + 0.06 * p["slow"], p["pan"], g)
+# landed blows. Under 0.05 a touch; over it leather and a low body; the ones that are meant
+# (0.12+) get the deep body as well. A body shot is duller and lower.
+for p in cues["pushes"]:
+    m = p["mag"]
+    if m < 0.05:
+        put(S, pat(), p["t"] - 0.01, -p["pan"], 0.2)
+        continue
+    if p["body"]:
+        put(S, pitch(GLOVE, 0.74), p["t"] - 0.01, -p["pan"], 0.5)
+        put(S, body(0.8), p["t"], 0, 0.55)
+        continue
+    put(S, pitch(GLOVE, 0.95 + 0.1 * rng.random()), p["t"] - 0.01, -p["pan"], 0.55 * min(1, m * 6))
+    put(S, thud(0.4, 120, 50, 12), p["t"], 0, 0.3 * min(1, m * 6))
+    if m >= 0.12:
+        put(S, body(0.8), p["t"], 0, min(0.6, 0.26 + (m - 0.12) * 2.2))
+        put(S, pitch(GLOVE, 0.78), p["t"] - 0.01, -p["pan"] * 0.5, 0.42)
+for p in cues["bodyHooks"]:
+    put(S, pitch(AIR, 0.85), p["t"] + 0.07, p["pan"], 0.08)
+for p in cues["parries"]:
+    put(S, pitch(GLOVE2, 1.25), p["t"] + 0.07, p["pan"], 0.36)
+for p in cues["pulls"]:
+    put(S, swish(0.2, 250, 800), p["t"] + 0.02, p["pan"], 0.2)
+for p in cues["rolls"]:
+    put(S, swish(0.4, 180, 600), p["t"] + 0.05, p["pan"], 0.24)
+for p in cues["feints"]:
+    put(S, swish(0.12, 500, 1500), p["t"] + 0.02, p["pan"], 0.12)
+for s in cues["steps"]:
+    if s["t1"] < 0.2:
+        continue
+    put(S, step(), s["t1"] - 0.012, s["pan"], 0.11)
+for w in cues["whips"]:
+    put(S, WHIP, w - 0.16, 0.0, 0.3)
+# the ropes giving
+for t0, amp in cues["ropes"]:
+    put(S, creak(), t0, 0.35, min(0.5, 0.12 + amp * 2.6))
+
+# ------------------------------------------------ A · the round you lose --
+put(S, thud(1.3, 72, 30, 3.0), 0.03, 0, 0.36)
+put(S, tock(700, 0.12), U["hook"]["pulse"], 0, 0.16)
+for i, ts in enumerate(DA["steps"]):
+    put(S, tock(640 + i * 110, 0.12), ts + 0.3, 0.1 + i * 0.12, 0.24)
+put(S, thud(1.1, 80, 32, 4.0), DA["ropes"], 0.2, 0.6)
+put(S, buzz(0.4, 78), DA["ropes"] + 0.02, 0.2, 0.22)
+put(S, bell(), DA["bell"] - 0.05, 0, 0.2)
+put(S, tock(700, 0.14), DA["stronger"], -0.2, 0.2)
+# «بس…»: the room stops
+put(S, thud(1.7, 76, 30, 2.6), DA["stop"] - 0.12, 0, 0.42)
+put(S, glass(1.4), DA["stop"] + 0.08, 0, 0.08)
+put(S, thud(0.8, 100, 42, 6), DA["not"], 0, 0.5)
+put(S, tock(640, 0.18), DA["not"], 0, 0.3)
+# the lens goes up; the line is drawn
+put(S, riser(0.95, 160, 1500), DA["lane"] - 0.1, 0, 0.24)
+put(S, swish(0.9, 300, 1200), DA["lane"], 0, 0.14)
+put(S, thud(1.2, 74, 30, 4.5), DA["laneTag"], 0, 0.36)
+put(S, buzz(0.4, 70), DA["laneTag"] + 0.01, 0, 0.16)
+
+# ----------------------------------------------- C · off the straight line --
+for i in range(3):
+    put(S, tock(700 + i * 110, 0.12), DC["three"] + i * 0.12, 0.25 - i * 0.25, 0.24)
+put(S, thud(0.7, 100, 42, 7), DC["three"], 0, 0.3)
+put(S, tock(1000, 0.1), DC["one"], 0, 0.22)
+put(S, thud(0.6, 100, 42, 8), DC["one"], 0, 0.28)
+put(S, faller(0.5, 900, 200), DC["wrongFrom"] - 0.1, 0, 0.12)
+put(S, buzz(0.42, 88), DC["x1"], 0, 0.24)
+put(S, thud(0.6, 95, 40, 8), DC["x1"], 0, 0.22)
+put(S, buzz(0.3, 88), DC["x2"], 0, 0.22)
+put(S, swish(0.5, 400, 1800), DC["angle"] + 0.04, 0.25, 0.22)
+put(S, glint([784, 1175, 1568], 0.9, 4, [0.22, 0.14, 0.08]), DC["angle"] + 0.5, 0.25, 0.26)
+# his shot finds nobody: a long, heavy whoosh and no leather
+put(S, pitch(AIR, 0.55), DC["miss"] - 0.1, -0.1, 0.3)
+put(S, swish(0.5, 200, 1100), DC["miss"] - 0.12, -0.1, 0.26)
+for i, tc in enumerate(DC["chips"]):
+    put(S, tock(820 + i * 130, 0.1), tc, -0.25 + i * 0.25, 0.22)
+put(S, riser(0.55, 200, 1400), DC["over"] - 0.1, 0, 0.18)
+put(S, tock(1000, 0.1), DC["tagYou"], 0.2, 0.2)
+put(S, thud(0.9, 80, 34, 5.0), DC["tagPath"], 0, 0.26)
+put(S, buzz(0.3, 74), DC["tagPath"] + 0.01, 0, 0.12)
+
+# ------------------------------------------------- D · every step costs --
+put(S, tock(1000, 0.1), DD["two"], 0, 0.22)
+put(S, thud(0.6, 100, 42, 8), DD["two"], 0, 0.28)
+for i, x in enumerate(cues["TOLL"]):
+    put(S, tock(520, 0.08), x["step"], -0.25, 0.16)
+    put(S, coin(), x["land"] + 0.03, 0.2, 0.3)
+put(S, tock(900, 0.1), DD["tagJab"], 0.2, 0.16)
+put(S, tock(760, 0.12), DD["tagStraight"], 0.2, 0.18)
+put(S, tock(1150, 0.09), DD["headAt"] - 0.1, -0.2, 0.16)
+put(S, tock(1150, 0.09), DD["bodyAt"] - 0.1, -0.2, 0.16)
+put(S, tock(700, 0.14), DD["think1"], -0.25, 0.22)
+put(S, tock(600, 0.14), DD["think2"], -0.25, 0.22)
+put(S, faller(0.5, 1200, 300), DD["think2"], -0.25, 0.12)
+
+# ------------------------------------------------------ E · on the ropes --
+put(S, tock(1000, 0.1), DE["threeAt"], 0, 0.22)
+put(S, thud(0.6, 100, 42, 8), DE["threeAt"], 0, 0.28)
+put(S, buzz(0.35, 70), DE["band"], 0.3, 0.16)
+put(S, buzz(0.42, 88), DE["x"], 0, 0.2)
+put(S, thud(0.6, 95, 40, 8), DE["x"], 0, 0.18)
+
+
+def clinch_out(tc, tt_, te, pan=0.2):
+    put(S, thud(0.5, 92, 46, 9), tc + 0.3, pan, 0.4)
+    put(S, scuff(0.3), tc + 0.05, pan, 0.2)
+    put(S, swish(0.8, 200, 900), tt_, pan, 0.26)
+    for i in range(3):
+        put(S, scuff(0.22), tt_ + i * (te - tt_) / 3, pan, 0.16)
+    put(S, swish(0.4, 300, 1400), te, pan, 0.2)
+
+
+clinch_out(DE["clinch"], DE["turn"], DE["exit"])
+for i, tc in enumerate(DE["chips"]):
+    put(S, tock(820 + i * 130, 0.1), tc, 0.25 - i * 0.25, 0.22)
+put(S, riser(0.55, 200, 1400), DE["over"] - 0.1, 0, 0.18)
+put(S, thud(1.0, 78, 32, 4.5), DE["his"], 0.3, 0.3)
+put(S, buzz(0.35, 72), DE["his"] + 0.01, 0.3, 0.14)
+put(S, thud(0.9, 96, 40, 5), DE["yours"], 0, 0.26)
+put(S, glint([784, 1175, 1568], 1.2, 3.2, [0.24, 0.15, 0.09]), DE["yours"] + 0.02, 0, 0.3)
+
+# ------------------------------------------------- F · Las Vegas, 2007 --
+put(S, thud(1.2, 78, 32, 4.2), CUT["F"] + 0.02, 0, 0.3)
+# the house: there all through, and on its feet when the hook lands
+tl = DF["land"]
+c0 = CUT["F"] + 0.1
+cr = crowd(CUT["G"] - c0)
+tc_ = np.arange(len(cr)) / SR + c0
+env = np.interp(tc_, [c0, c0 + 0.6, tl - 0.05, tl + 0.35, tl + 1.3, CUT["G"] - 0.25, CUT["G"]], [0, 0.03, 0.04, 0.13, 0.1, 0.07, 0])
+put(S, cr * env[:, None], c0, 0, 1.0)
+put(S, tock(820, 0.12), DF["nameA"], 0.25, 0.2)
+put(S, tock(700, 0.12), DF["nameB"], -0.25, 0.2)
+put(S, tock(1000, 0.1), DF["year"], 0, 0.2)
+for tr, r in cues["rounds"]:
+    if r == 1:
+        continue
+    if r < 10:
+        put(S, tick(1700 + r * 70, 0.03), tr, 0, 0.14)
+put(S, thud(1.0, 85, 36, 4.0), DF["ten"], 0, 0.5)
+put(S, glint([196, 294, 392], 1.4, 2.6, [0.3, 0.2, 0.12]), DF["ten"] + 0.02, 0, 0.3)
+put(S, bell(1.2, 880), DF["ten"] + 0.02, 0, 0.12)
+# he loads up; the air tightens
+put(S, riser(tl - DF["load"] - 0.05, 120, 1500), DF["load"], 0, 0.3)
+put(S, swish(0.5, 200, 1100), tl - 0.62, -0.2, 0.22)
+# the hook: the body, a sub under it, the ear after it
+put(S, thud(1.5, 70, 28, 5.0), tl, 0, 0.6)
+put(S, pitch(GLOVE, 0.66), tl - 0.01, 0, 0.5)
+put(S, ringing(), tl + 0.05, 0, 0.1)
+put(S, buzz(0.4, 74), tl + 0.02, 0, 0.14)
+for i in range(3):
+    put(S, bell(1.6, 1040), DF["tko"] + i * 0.2, 0, 0.17)
+put(S, thud(0.8, 100, 42, 6), DF["tko"], 0, 0.4)
+
+# ---------------------------------------------------------- G · the idea --
+put(S, riser(0.5, 150, 1300), DG["land"] - 0.6, 0.2, 0.16)
+put(S, buzz(0.42, 88), DG["x"], 0, 0.22)
+put(S, thud(0.6, 95, 40, 8), DG["x"], 0, 0.2)
+for i, tc in enumerate(DG["chips"]):
+    put(S, tock(880 + i * 150, 0.1), tc, 0.2 - i * 0.3, 0.22)
+put(S, tock(700, 0.14), DG["need"], -0.25, 0.2)
+
+# ----------------------------------------------------------- H · the bag --
+for t0, amp in cues["BAG_HITS"]:
+    put(S, pitch(GLOVE, 0.8), t0 - 0.01, -0.2, 0.55)
+    put(S, body(0.9), t0, -0.2, 0.3 + amp * 3)
+    put(S, glint([2300, 3400, 4700], 0.35, 14, [0.2, 0.14, 0.1]), t0 + 0.03, -0.2, 0.12)
+put(S, tick(1500, 0.03), DH["line"], 0, 0.12)
+put(S, tick(1300, 0.03), DH["line"] + 0.14, 0, 0.12)
+put(S, tick(1100, 0.03), DH["line"] + 0.28, 0, 0.12)
+
+# ------------------------------------------------------------ I · the app --
+put(S, thud(1.2, 90, 36, 4.0), U["sparr"], 0, 0.5)
+put(S, glint([1046, 1568, 2093], 1.6, 2.4, [0.2, 0.14, 0.1]), U["sparr"] + 0.02, 0, 0.4)
+put(S, pitch(WHIP, 1.3), ph["in"] + 0.05, 0, 0.2)
+for i, tp in enumerate(ph["pins"]):
+    put(S, glint([1320 * (1 + 0.12 * i), 1980 * (1 + 0.12 * i)], 0.45, 7, [0.2, 0.1]), tp, -0.2 + 0.2 * i, 0.16)
+put(S, swish(0.4, 400, 1600), ph["profile"] + 0.02, 0, 0.16)
+put(S, swish(0.4, 400, 1600), ph["what"] + 0.02, 0, 0.16)
+put(S, swish(0.5, 500, 1700), ph["scroll"] + 0.25, 0, 0.1)
+put(S, TAP, ph["tap"], 0, 0.5)
+put(S, glint([1046, 1568], 0.5, 6, [0.2, 0.1]), ph["tap"] + 0.03, 0, 0.24)
+
+# ------------------------------------- J · the one you send it to; the end --
+put(S, tock(760, 0.14), DJ["sendIn"], 0, 0.22)
+put(S, pitch(WHIP, 1.5), DJ["sendIn"], 0, 0.12)
+clinch_out(DJ["clinch"], DJ["turn"], DJ["exit"])
+put(S, thud(1.2, 90, 36, 4.0), U["endIn"], 0, 0.42)
+put(S, glint([1046, 1568, 2093], 1.6, 2.4, [0.2, 0.14, 0.1]), U["endIn"] + 0.02, 0, 0.35)
+
+peak = np.max(np.abs(S))
+wavfile.write(os.path.join(OUT, "sfx.wav"), SR, (S / max(peak, 1e-9) * 0.89).astype(np.float32))
+print("sfx.wav peak", round(float(peak), 3), "len", round(N / SR, 2))

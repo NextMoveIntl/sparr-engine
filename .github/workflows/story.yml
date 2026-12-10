@@ -1,0 +1,82 @@
+name: story (tonight on the map)
+# Musab, 2026-12-07: "i love to post the daily activities, I think it makes people engage with the account
+# because they see each other, but on empty days, because i dont want to stack a billion stories".
+# Once a day, before the evening sessions: if no Story went up today (by the engine or by hand) and none
+# is planned, read the day's real sessions from the app, render one Story frame in the theme and post it.
+# No agent runs here: the frame is made from numbers only (engine/tonight.mjs), checked by lint and qa.
+on:
+  schedule:
+    - cron: "15 13 * * *" # 16:15 Amman (the laptop's SparrStoryTick starts it on time; GitHub runs it late)
+  workflow_dispatch:
+    inputs:
+      test: { description: "Rehearsal: build and upload to Instagram, stop before publishing", type: boolean, default: false }
+concurrency: { group: story, cancel-in-progress: false }
+permissions: { contents: write, actions: write }
+jobs:
+  story:
+    if: vars.ENGINE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/state
+        with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Not a stale run
+        if: github.event_name == 'schedule'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash engine/fresh.sh 240
+      - name: Stories so far today
+        id: today
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" }
+        run: node engine/ig.mjs stories-today
+      - name: Tonight's sessions (counts only)
+        if: steps.today.outputs.stories_today == '0'
+        env: { APP_SA_B64: "${{ secrets.APP_SA_B64 }}" }
+        run: node engine/app.mjs today "$(jq -r '.stories.tonight.window_hours // 14' engine/config.json)"
+      - name: Decide
+        id: plan
+        run: node engine/tonight.mjs plan "${{ steps.today.outputs.stories_today || 1 }}"
+      - uses: ./.github/actions/setup
+        if: steps.plan.outputs.id != ''
+        with: { studio: "true" }
+      - name: Render, lint, qa
+        if: steps.plan.outputs.id != ''
+        env: { ID: "${{ steps.plan.outputs.id }}" }
+        run: |
+          (cd studio && GL=swangle node scripts/render_theme.mjs ../work/$ID 2>&1 | grep -E "^tile|Error" )
+          node engine/lint.mjs work/$ID
+          node engine/qa.mjs work/$ID
+          mkdir -p data/queue/$ID && cp -r work/$ID/. data/queue/$ID/
+          jq '.status="ready"' data/queue/$ID/post.json > p.tmp && mv p.tmp data/queue/$ID/post.json
+      - name: Put the frame where Instagram can fetch it
+        id: media
+        if: steps.plan.outputs.id != ''
+        env: { MEDIA_DEPLOY_KEY: "${{ secrets.MEDIA_DEPLOY_KEY }}", MEDIA_REPO: "${{ vars.MEDIA_REPO }}", ID: "${{ steps.plan.outputs.id }}" }
+        run: |
+          mkdir -p ~/.ssh && echo "$MEDIA_DEPLOY_KEY" > ~/.ssh/media && chmod 600 ~/.ssh/media
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/media -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          mkdir -p media/$ID && cd media && git init -q -b main
+          echo 'Files on their way to @sparr.world. Managed automatically.' > README.md && touch .nojekyll
+          cp ../data/queue/$ID/s01.jpg $ID/
+          git add -A && git commit -q -m "media $ID" && git push -q -f "git@github.com:$MEDIA_REPO.git" main
+          cd .. && rm -f ~/.ssh/media
+          OWNER=$(echo "$MEDIA_REPO" | cut -d/ -f1 | tr 'A-Z' 'a-z'); NAME=$(echo "$MEDIA_REPO" | cut -d/ -f2)
+          BASE=https://$OWNER.github.io/$NAME/$ID; WANT=$(stat -c %s "media/$ID/s01.jpg")
+          for i in $(seq 1 40); do GOT=$(curl -sIL "$BASE/s01.jpg" | tr -d '\r' | awk 'tolower($1)=="content-length:"{v=$2} END{print v}'); [ "$GOT" = "$WANT" ] && break; sleep 15; done
+          [ "$GOT" = "$WANT" ] || { echo "the public copy never appeared"; exit 1; }
+          rm -rf media; echo "base=$BASE" >> $GITHUB_OUTPUT
+      - name: Instagram Story
+        id: pub
+        if: steps.plan.outputs.id != ''
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}", MEDIA_BASE_URL: "${{ steps.media.outputs.base }}", ID: "${{ steps.plan.outputs.id }}" }
+        run: node engine/ig.mjs publish data/queue/$ID ${{ inputs.test && '--test' || '--commit' }}
+      - name: File it
+        if: steps.pub.outputs.media_id != ''
+        env: { ID: "${{ steps.plan.outputs.id }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          git config user.name "sparr-engine" && git config user.email "engine@sparr.world"
+          node engine/queue.mjs file $ID "${{ steps.pub.outputs.media_id }}" "${{ steps.pub.outputs.permalink }}"
+          bash engine/push.sh "story $ID posted [skip ci]" data
+          echo "### Story $ID posted (${{ steps.plan.outputs.why }})" >> $GITHUB_STEP_SUMMARY

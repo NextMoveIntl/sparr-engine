@@ -1,0 +1,351 @@
+name: produce (write, voice, build, review, render)
+# Builds the next planned piece into the queue. It never posts; publish.yml does.
+#   build   writer -> lint -> script review (fix rounds, before any voice) -> ElevenLabs -> builder (or poster) -> critic, with fix rounds on stills
+#   render  the full reel, split across parallel machines (software GL is ~3.8 s a frame on one)
+#   finish  stitch, mux the mix, measure the file, final check, queue it (ready or held)
+on:
+  schedule:
+    - cron: "30 1 * * *" # 04:30 Amman
+    - cron: "30 10 * * *" # 13:30 Amman: a second piece the same day, so seven a week has room for a held one
+    - cron: "30 6 * * *" # 09:30 Amman
+    - cron: "30 15 * * *" # 18:30 Amman: with a reel, a feed post and a Story a day, two builds a day are not enough
+  workflow_dispatch:
+    inputs:
+      id: { description: "Build this slot id (optional; default = next planned)", required: false }
+concurrency: { group: produce, cancel-in-progress: false }
+permissions: { contents: write, issues: write, actions: write }
+# No token or key is set for the whole workflow. Each is given to the one step that needs it, so the
+# agent steps (which read the web) hold the Claude token and nothing else.
+jobs:
+  build:
+    # Nothing runs on a schedule until setup.sh has stored the keys and set ENGINE_READY.
+    if: vars.ENGINE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    outputs:
+      id: ${{ steps.next.outputs.id }}
+      kind: ${{ steps.next.outputs.kind }}
+      verdict: ${{ steps.review.outputs.verdict }}
+      comp: ${{ steps.shape.outputs.comp }}
+      chunks: ${{ steps.shape.outputs.chunks }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/state
+        with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
+      # A build that waited hours for a machine would only collide with the next scheduled one.
+      - name: Not a stale run
+        if: github.event_name == 'schedule'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash engine/fresh.sh 120
+      - name: Next slot
+        id: next
+        env: { INPUT_ID: "${{ inputs.id }}" }
+        run: |
+          if [ -n "$INPUT_ID" ]; then
+            case "$INPUT_ID" in *[!A-Za-z0-9._-]*) echo "bad id"; exit 1;; esac
+            jq -r --arg id "$INPUT_ID" '.slots[] | select(.id==$id) | "id=\(.id)\nkind=\(if .kind=="news" then (.format // "image") else .kind end)\ntype=\(.kind)\ndate=\(.date)"' data/plan/current.json >> $GITHUB_OUTPUT
+            node engine/queue.mjs set "$INPUT_ID" building
+          else
+            node engine/queue.mjs next
+          fi
+      # The lease: main sees "building" (with its start time) at once, so the doctor can free the slot if
+      # this run dies, and a second build never picks the same slot.
+      - name: Record the lease
+        if: steps.next.outputs.id != ''
+        env: { ID: "${{ steps.next.outputs.id }}", STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: bash engine/push.sh "produce $ID, building [skip ci]" data/plan/current.json
+      - uses: ./.github/actions/setup
+        if: steps.next.outputs.id != ''
+        with: { studio: "true", agent: "true" }
+      # Musab, 2026-12-07: "rejection of the reel gotta be before we buy the script from eleven labs so we
+      # can save money". A voice that was paid for is kept in the release "voices" with the words it says;
+      # when the same slot is built again (a critic reject after the voice, a failed render), it is reused
+      # and the words are not rewritten: nothing is bought twice.
+      - name: A voice already paid for this slot
+        id: paid
+        if: steps.next.outputs.kind == 'reel'
+        env: { GH_TOKEN: "${{ secrets.STATE_TOKEN }}", GH_REPO: "${{ vars.STATE_REPO }}", ID: "${{ steps.next.outputs.id }}" }
+        run: |
+          mkdir -p work/$ID
+          if gh release download voices -p "$ID.tgz" -O /tmp/voice.tgz 2>/dev/null; then
+            tar xzf /tmp/voice.tgz -C work/$ID && touch work/$ID/.voice_reused
+            echo "reused=true" >> $GITHUB_OUTPUT; echo "reusing the paid voice and its script for $ID"
+          fi
+      - name: Writer
+        if: steps.next.outputs.id != ''
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }
+        run: |
+          ID=${{ steps.next.outputs.id }}; mkdir -p work/$ID
+          # A slot may come with Musab's own recorded take (vo_raw.mp3, script.txt, aligned.json).
+          [ -d data/plan/assets/$ID ] && cp -r data/plan/assets/$ID/. work/$ID/
+          jq --arg id "$ID" '.slots[] | select(.id==$id)' data/plan/current.json > work/$ID/slot.json
+          if [ -f work/$ID/.voice_reused ] && [ -f work/$ID/brief.json ]; then echo "words and voice from the earlier build: no writer"; exit 0; fi
+          bash engine/agent.sh writer 50 "Write the piece for this slot into work/$ID/, built on its model (data/library/$(jq -r '.model // "none"' work/$ID/slot.json)/). The slot: $(cat work/$ID/slot.json)"
+      - name: Lint (hard rules)
+        id: lint
+        if: steps.next.outputs.id != ''
+        run: |
+          ID=${{ steps.next.outputs.id }}
+          if [ -f work/$ID/HELD.md ] || [ ! -f work/$ID/brief.json ]; then echo "state=held" >> $GITHUB_OUTPUT; exit 0; fi
+          set +e; node engine/lint.mjs work/$ID; c=$?; set -e
+          case $c in 0) echo "state=ok";; 4) echo "state=hold";; *) echo "state=fail";; esac >> $GITHUB_OUTPUT
+      # Musab, 2026-11-29: "we dont generate the voiceover then reject it, you review the script before
+      # the voice over getting made to not spend tokens from eleven labs." The first engine reel was
+      # voiced, built for 50 minutes and then rejected on its script.
+      - name: Script review (before any voice is paid for)
+        id: script
+        if: steps.next.outputs.kind == 'reel' && (steps.lint.outputs.state == 'ok' || steps.lint.outputs.state == 'hold')
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }
+        run: |
+          ID=${{ steps.next.outputs.id }}
+          # A take that came with the slot is already recorded: there is nothing left to save.
+          if [ -f work/$ID/vo_raw.mp3 ] && [ -f work/$ID/aligned.json ]; then echo "verdict=pass" >> $GITHUB_OUTPUT; echo "take provided with the slot: no script review"; exit 0; fi
+          MAX=$(jq -r '.gate.max_script_rounds // 2' engine/config.json); v=reject
+          for round in $(seq 0 $MAX); do
+            rm -f work/$ID/script_review.json
+            bash engine/agent.sh critic 20 "SCRIPT REVIEW for work/$ID/ (see 'Script review' in your brief). Round $round. No voice has been made and no picture exists. Write work/$ID/script_review.json and nothing else." || true
+            v=$(jq -r '.verdict // "reject"' work/$ID/script_review.json 2>/dev/null || echo reject)
+            cp work/$ID/script_review.json work/$ID/script_review_round$round.json 2>/dev/null || true
+            echo "script round $round: $v"
+            [ "$v" != "fix" ] && break
+            [ $round -ge $MAX ] && { v=reject; break; }
+            bash engine/agent.sh writer 25 "SCRIPT FIX ROUND $((round+1)) for work/$ID/. Read work/$ID/script_review.json and fix every must_fix item in script.txt, script_marked.txt, caption.txt and brief.json. Change nothing the review did not ask for." || true
+            set +e; node engine/lint.mjs work/$ID; c=$?; set -e
+            if [ $c -ne 0 ] && [ $c -ne 4 ]; then v=reject; echo "lint failed after the script fix"; break; fi
+          done
+          echo "verdict=$v" >> $GITHUB_OUTPUT
+      - name: Voice (ElevenLabs, paid key first, then the others, then the free voice)
+        if: steps.next.outputs.kind == 'reel' && (steps.lint.outputs.state == 'ok' || steps.lint.outputs.state == 'hold') && steps.script.outputs.verdict == 'pass'
+        env: { ELEVENLABS_API_KEYS: "${{ secrets.ELEVENLABS_API_KEYS }}", ELEVENLABS_VOICE_ID: "${{ vars.ELEVENLABS_VOICE_ID }}" }
+        run: |
+          ID=${{ steps.next.outputs.id }}
+          if [ -f work/$ID/vo_raw.mp3 ] && [ -f work/$ID/aligned.json ] && [ ! -f work/$ID/.voice_reused ]; then
+            echo "voice-over provided with the slot: not generating"
+            ffmpeg -v error -y -i work/$ID/vo_raw.mp3 -ar 48000 -ac 1 work/$ID/vo48.wav
+            S=$(ffprobe -v error -show_entries format=duration -of csv=p=0 work/$ID/vo_raw.mp3)
+            jq -n --argjson s "$S" --argjson w "$(jq length work/$ID/aligned.json)" '{voice:"Fahad (Musab'"'"'s own take)",alignment:"whisper + align.py",seconds:$s,words:$w,provided:true}' > work/$ID/vo.json
+          elif [ -f work/$ID/.voice_reused ]; then
+            echo "voice reused from the release: not generating"
+            ffmpeg -v error -y -i work/$ID/vo_raw.mp3 -ar 48000 -ac 1 work/$ID/vo48.wav
+          else
+            node engine/voice.mjs quota || true
+            node engine/voice.mjs say work/$ID/script.txt work/$ID
+            if [ "$(jq -r '.fallback // false' work/$ID/vo.json)" = "true" ]; then echo "::warning::$ID was voiced with the free fallback voice: $(jq -r '.fallback_reason | join(" / ")' work/$ID/vo.json)"; fi
+          fi
+      - name: Keep the paid voice
+        if: steps.next.outputs.kind == 'reel' && steps.paid.outputs.reused != 'true' && steps.script.outputs.verdict == 'pass'
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ secrets.STATE_TOKEN }}", GH_REPO: "${{ vars.STATE_REPO }}", ID: "${{ steps.next.outputs.id }}" }
+        run: |
+          [ -f work/$ID/vo_raw.mp3 ] && [ "$(jq -r '.provided // false' work/$ID/vo.json)" != "true" ] || { echo "no paid voice to keep"; exit 0; }
+          gh release view voices >/dev/null 2>&1 || gh release create voices --title "Paid voices" --notes "Every ElevenLabs voice the engine paid for, with the words it says, so a rebuild never pays twice. Managed by the engine."
+          (cd work/$ID && tar czf /tmp/$ID.tgz $(ls script.txt script_marked.txt caption.txt brief.json vo_raw.mp3 aligned.json aligned.txt vo.json cues.json 2>/dev/null))
+          gh release upload voices /tmp/$ID.tgz --clobber && echo "kept $ID.tgz"
+      - name: Builder (reel) or Poster (post)
+        if: (steps.lint.outputs.state == 'ok' || steps.lint.outputs.state == 'hold') && (steps.next.outputs.kind != 'reel' || steps.script.outputs.verdict == 'pass')
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }
+        run: |
+          ID=${{ steps.next.outputs.id }}
+          if [ "${{ steps.next.outputs.kind }}" = "reel" ]; then
+            bash engine/agent.sh builder 180 "Build the reel for work/$ID/. The voice-over is work/$ID/vo48.wav with word timings in work/$ID/aligned.json."
+          else
+            bash engine/agent.sh poster 40 "Build the post for work/$ID/."
+          fi
+      - name: Critic, with fix rounds
+        id: review
+        if: steps.next.outputs.id != ''
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }
+        run: |
+          ID=${{ steps.next.outputs.id }}; KIND=${{ steps.next.outputs.kind }}
+          if [ "${{ steps.lint.outputs.state }}" = "fail" ] || [ "${{ steps.lint.outputs.state }}" = "held" ] || [ "$(jq -r '.status // "none"' work/$ID/post.json 2>/dev/null)" != "built" ]; then
+            echo "verdict=reject" >> $GITHUB_OUTPUT; echo "not built or lint failed: held without review"; exit 0
+          fi
+          MAX=$(jq -r .gate.max_fix_rounds engine/config.json); v=reject
+          for round in $(seq 0 $MAX); do
+            rm -f work/$ID/critic.json
+            bash engine/agent.sh critic 40 "Review work/$ID/ (a $KIND). Round $round. For a reel the full render has not run yet: judge the stills and shoot your own." || true
+            v=$(jq -r '.verdict // "reject"' work/$ID/critic.json 2>/dev/null || echo reject)
+            cp work/$ID/critic.json work/$ID/critic_round$round.json 2>/dev/null || true
+            echo "round $round: $v"
+            [ "$v" != "fix" ] && break
+            [ $round -ge $MAX ] && { v=reject; break; }
+            if [ "$KIND" = "reel" ]; then bash engine/agent.sh builder 60 "FIX ROUND $((round+1)) for work/$ID/. Read work/$ID/critic.json and fix every must_fix item." || true
+            else bash engine/agent.sh poster 25 "FIX ROUND $((round+1)) for work/$ID/. Read work/$ID/critic.json and fix every must_fix item." || true; fi
+            node engine/lint.mjs work/$ID || true
+          done
+          echo "verdict=$v" >> $GITHUB_OUTPUT
+      - name: Reel shape (composition and render chunks)
+        id: shape
+        if: steps.next.outputs.kind == 'reel' && steps.review.outputs.verdict == 'pass'
+        working-directory: studio
+        run: |
+          ID=${{ steps.next.outputs.id }}; COMP=$(jq -r .composition ../work/$ID/post.json)
+          npx tsc --noEmit 2>&1 | grep -E "src/${COMP}/" && { echo "type errors in $COMP"; exit 1; } || true
+          FRAMES=$(node scripts/frames.mjs "$COMP" | tail -1)
+          case "$FRAMES" in ''|*[!0-9]*) echo "could not read the frame count of $COMP"; exit 1;; esac
+          N=$(( (FRAMES + 399) / 400 )); [ $N -gt 12 ] && N=12
+          CH=$(python3 -c "import json;f=$FRAMES;n=$N;s=-(-f//n);print(json.dumps([{'i':i,'from':i*s,'to':min(f,(i+1)*s)-1} for i in range(n) if i*s<f]))")
+          echo "comp=$COMP" >> $GITHUB_OUTPUT; echo "chunks=$CH" >> $GITHUB_OUTPUT; echo "$COMP: $FRAMES frames in $N chunks"
+      - name: Push the build branch
+        if: always() && steps.next.outputs.id != ''
+        env: { PUSH_URL: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" }
+        run: |
+          ID=${{ steps.next.outputs.id }}
+          git checkout -q -b piece/$ID
+          git add -A studio
+          git diff --cached --quiet || git commit -q -m "piece $ID: build (${{ steps.review.outputs.verdict }})"
+          git push -q -f "$PUSH_URL" piece/$ID
+      # The run's working files (script, voice, critic notes, agent transcripts) go to the finish job as an
+      # artifact. Artifacts of a public repository can be downloaded by anyone signed in, so it is sealed
+      # with ENGINE_KEY first. Uploaded up to three times: a network blip once threw away a passed build.
+      - name: Seal the piece
+        if: always() && steps.next.outputs.id != ''
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", ID: "${{ steps.next.outputs.id }}" }
+        run: |
+          mkdir -p work/logs sealed
+          tar czf - --exclude='*.png' "work/$ID" work/logs | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ENGINE_KEY -out sealed/piece.tgz.enc
+          ls -la sealed
+      - uses: actions/upload-artifact@v4
+        id: up1
+        continue-on-error: true
+        if: always() && steps.next.outputs.id != ''
+        with: { name: piece, path: sealed/piece.tgz.enc, retention-days: 3 }
+      - name: Wait before a second upload
+        if: always() && steps.up1.outcome == 'failure'
+        run: sleep 30
+      - uses: actions/upload-artifact@v4
+        id: up2
+        continue-on-error: true
+        if: always() && steps.up1.outcome == 'failure'
+        with: { name: piece, path: sealed/piece.tgz.enc, retention-days: 3, overwrite: true }
+      - name: Wait before a third upload
+        if: always() && steps.up2.outcome == 'failure'
+        run: sleep 90
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.up2.outcome == 'failure'
+        with: { name: piece, path: sealed/piece.tgz.enc, retention-days: 3, overwrite: true }
+  render:
+    needs: build
+    if: needs.build.outputs.kind == 'reel' && needs.build.outputs.verdict == 'pass'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: true
+      matrix:
+        chunk: ${{ fromJson(needs.build.outputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "piece/${{ needs.build.outputs.id }}" }
+      - uses: ./.github/actions/setup
+        with: { studio: "true" }
+      - name: Render frames ${{ matrix.chunk.from }}-${{ matrix.chunk.to }}
+        working-directory: studio
+        run: |
+          mkdir -p out
+          npx remotion render ${{ needs.build.outputs.comp }} out/c$(printf %02d ${{ matrix.chunk.i }}).mp4 --frames=${{ matrix.chunk.from }}-${{ matrix.chunk.to }} --gl=swangle --concurrency=${{ vars.RENDER_CONCURRENCY || '2' }} --muted --crf=18 --pixel-format=yuv420p --log=info 2>&1 | tail -5
+      - uses: actions/upload-artifact@v4
+        id: up1
+        continue-on-error: true
+        with: { name: "chunk-${{ matrix.chunk.i }}", path: studio/out/*.mp4, retention-days: 1 }
+      - name: Wait before a second upload
+        if: steps.up1.outcome == 'failure'
+        run: sleep 45
+      - uses: actions/upload-artifact@v4
+        if: steps.up1.outcome == 'failure'
+        with: { name: "chunk-${{ matrix.chunk.i }}", path: studio/out/*.mp4, retention-days: 1, overwrite: true }
+  finish:
+    needs: [build, render]
+    if: always() && needs.build.outputs.id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: ./.github/actions/state
+        with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
+      - uses: ./.github/actions/setup
+        with: { agent: "true" }
+      - uses: actions/download-artifact@v4
+        id: piece
+        continue-on-error: true
+        with: { name: piece, path: sealed }
+      - name: Unseal the piece
+        if: steps.piece.outcome == 'success'
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}" }
+        run: openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:ENGINE_KEY -in sealed/piece.tgz.enc | tar xzf - && rm -rf sealed
+      - uses: actions/download-artifact@v4
+        if: needs.render.result == 'success'
+        with: { pattern: "chunk-*", path: chunks, merge-multiple: true }
+      - name: Stitch, mux, measure
+        id: file
+        if: needs.render.result == 'success'
+        run: |
+          ID=${{ needs.build.outputs.id }}
+          ls chunks/*.mp4 | sort | sed "s/^/file '/;s/$/'/" > list.txt
+          ffmpeg -v error -y -f concat -safe 0 -i list.txt -c copy video.mp4
+          ffmpeg -v error -y -i video.mp4 -i work/$ID/mix.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k -shortest -movflags +faststart work/$ID/reel.mp4
+          set +e; node engine/qa.mjs work/$ID; echo "qa=$?" >> $GITHUB_OUTPUT
+      - name: Final check on the real file
+        id: final
+        if: needs.render.result == 'success' && steps.file.outputs.qa == '0'
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }
+        run: |
+          ID=${{ needs.build.outputs.id }}
+          cp work/$ID/critic.json work/$ID/critic_stills_pass.json
+          bash engine/agent.sh critic 25 "FINAL CHECK of work/$ID/reel.mp4, the rendered file that will post. You cannot shoot studio stills here: extract 24 frames evenly from the file with ffmpeg, plus 0.0s, 0.5s, 1.5s and 2.9s, and judge those. Gates G1 to G5 and C1, C7, C12 only. There is no fix round now: verdict is pass or reject." || true
+          echo "verdict=$(jq -r '.verdict // "reject"' work/$ID/critic.json)" >> $GITHUB_OUTPUT
+      - name: Queue it
+        env: { GH_TOKEN: "${{ github.token }}", PUSH_URL: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}", GH_STATE: "${{ secrets.STATE_TOKEN }}", STATE_REPO: "${{ vars.STATE_REPO }}", STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          ID=${{ needs.build.outputs.id }}; KIND=${{ needs.build.outputs.kind }}
+          mkdir -p work/$ID
+          git fetch -q "$PUSH_URL" piece/$ID && git merge -q --no-edit FETCH_HEAD || true
+          jq --arg id "$ID" '.slots[] | select(.id==$id)' data/plan/current.json > slot.json
+          [ -f work/$ID/lint.json ] || echo '{"fail":[],"hold":[],"warn":[]}' > work/$ID/lint.json
+          status=held; why=""
+          if [ "$KIND" = "reel" ]; then
+            if [ "${{ needs.build.outputs.verdict }}" != "pass" ]; then why="stopped before render: lint, script review, build or critic (see script_review.json, critic.json, lint.json, HELD.md)"
+            elif [ "${{ needs.render.result }}" != "success" ]; then why="render failed"
+            elif [ "${{ steps.file.outputs.qa }}" != "0" ]; then why="the rendered file failed qa.json"
+            elif [ "${{ steps.final.outputs.verdict }}" != "pass" ]; then why="final check on the rendered file did not pass"
+            else status=ready; fi
+          else
+            if [ "${{ needs.build.outputs.verdict }}" = "pass" ] && node engine/qa.mjs work/$ID; then status=ready; else why="critic or qa did not pass"; fi
+          fi
+          # A reel held AFTER its voice was paid for is built again once on the same voice (nothing is bought).
+          if [ "$KIND" = "reel" ] && [ "$status" = "held" ] && GH_TOKEN=$GH_STATE gh release view voices -R "$STATE_REPO" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "$ID.tgz"; then
+            if node engine/queue.mjs rebuild "$ID" "$why"; then
+              bash engine/push.sh "queue $ID: rebuild on the paid voice ($why) [skip ci]" data
+              git push -q "$PUSH_URL" --delete piece/$ID || true
+              echo "### $ID: built again on the paid voice ($why)" >> $GITHUB_STEP_SUMMARY
+              exit 0
+            fi
+          fi
+          # A lint hold (a named Jordanian professional) is a finished piece waiting for Musab.
+          if [ "$status" = "ready" ] && [ "$(jq '.hold | length' work/$ID/lint.json)" != "0" ]; then status=held; why="by design: $(jq -r '.hold[0]' work/$ID/lint.json). Comment /approve to post it."; fi
+          mkdir -p data/queue/$ID
+          rsync -a --exclude 'reel.mp4' --exclude '*.wav' --exclude 'vo_raw.mp3' --exclude 'stills' --exclude 'critic_stills' --exclude 'qa_stills' --exclude '*.png' work/$ID/ data/queue/$ID/
+          jq --arg s "$status" --arg w "$why" --arg d "$(jq -r .date slot.json)" --arg t "$(jq -r .kind slot.json)" --argjson r "$(jq '.reserve // false' slot.json)" --arg c "$(jq -r '.checked_on // ""' work/$ID/brief.json 2>/dev/null)" --argjson h "$(jq '.post_hour // null' slot.json)" --arg j "$(jq -r '.job // ""' slot.json)" --arg v "$(jq -r 'if .fallback then "free fallback" else (.voice // "") end' work/$ID/vo.json 2>/dev/null)" \
+            '.status=$s | .status_reason=$w | .date=$d | .type=$t | .reserve=$r | .checked_on=$c | .post_hour=$h | .job=$j | .voice=$v' work/$ID/post.json > data/queue/$ID/post.json 2>/dev/null \
+            || jq -n --arg id "$ID" --arg k "$KIND" --arg w "$why" '{id:$id,kind:$k,status:"held",status_reason:$w}' > data/queue/$ID/post.json
+          node engine/queue.mjs set $ID $status "$why"
+          if [ -f work/$ID/reel.mp4 ]; then
+            export GH_TOKEN=$GH_STATE GH_REPO=$STATE_REPO
+            gh release view queue >/dev/null 2>&1 || gh release create queue --title "Reel queue" --notes "Rendered reels waiting to post. Managed by the engine."
+            cp work/$ID/reel.mp4 $ID.mp4 && gh release upload queue $ID.mp4 --clobber
+            export GH_TOKEN="${{ github.token }}"; unset GH_REPO
+          fi
+          bash engine/push.sh "queue $ID: $status${why:+ ($why)}" data studio
+          git push -q "$PUSH_URL" --delete piece/$ID || true
+          echo "### $ID: $status ${why}" >> $GITHUB_STEP_SUMMARY
+          # A reel voiced on the free fallback is good enough to post (Musab's rule: content never stops
+          # for a billing problem) but he is told, once, so the key can be fixed.
+          if [ "$(jq -r '.fallback // false' work/$ID/vo.json 2>/dev/null)" = "true" ]; then
+            gh issue list --label voice --state open --json number -q '.[0].number' | grep -q . || gh issue create --title "Voice: the ElevenLabs keys could not voice $ID" --label voice --body "$ID was voiced with the free fallback voice (reasons in work/$ID/vo.json of the run, sealed). Fix the key (credit, plan, or its permissions) and close this issue." || gh issue create --title "Voice: the ElevenLabs keys could not voice $ID" --body "See work/$ID/vo.json in the run." || true
+          fi
+          if [ "$status" = "held" ]; then
+            # This issue is public: it names the piece and points at the private files, nothing more.
+            { echo "**$ID** is held: $why"; echo; echo "Files (private): https://github.com/$STATE_REPO/tree/main/data/queue/$ID"; echo; echo "Reply \`/approve\` to queue it for the next posting slot, or \`/reject <why>\` so the analyst learns from it."; } > issue.md
+            gh issue create --title "Held: $ID" --body-file issue.md --label held || gh issue create --title "Held: $ID" --body-file issue.md
+          fi

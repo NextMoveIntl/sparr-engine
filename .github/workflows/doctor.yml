@@ -1,0 +1,55 @@
+name: doctor (recover from delays, stuck runs and outages)
+# Every two hours, and at the start of every publish run: clear runs that queued or hung too long, file
+# pieces that went out on a run that died, free slots stuck in "building", step late pieces aside so an
+# outage never ends in a burst of catch-up posts, and tell Musab once (one issue, closed by itself when
+# posting resumes) if the account has gone quiet. See engine/doctor.mjs for the rules.
+on:
+  schedule:
+    - cron: "20 */2 * * *"
+  workflow_dispatch:
+concurrency: { group: doctor, cancel-in-progress: true }
+permissions: { contents: write, issues: write, actions: write }
+jobs:
+  doctor:
+    if: vars.ENGINE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/state
+        with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Git identity
+        run: git config --global user.name "sparr-engine" && git config --global user.email "engine@sparr.world"
+      - name: Clear stale and stuck runs
+        run: bash engine/reap.sh 90 10
+      - name: What is on the account
+        continue-on-error: true
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" }
+        run: node engine/ig.mjs recent > "$RUNNER_TEMP/recent.json"
+      - name: Heal
+        id: heal
+        run: node engine/doctor.mjs "$RUNNER_TEMP/recent.json"
+      - name: Keep what was healed
+        env: { STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          bash engine/push.sh "doctor, $(jq -r '.healed | length' data/state/health.json) healed [skip ci]" data
+      - name: Tell Musab once if the account went quiet, and close it when it is back
+        run: |
+          open=$(gh issue list --label stalled --state open --json number -q '.[0].number' 2>/dev/null)
+          if [ "${{ steps.heal.outputs.stalled }}" = "true" ]; then
+            [ -n "$open" ] && { echo "already reported in #$open"; exit 0; }
+            last=$(gh run list -w produce.yml -L 1 --json conclusion,createdAt,url -q '.[0] | "\(.conclusion // "running") at \(.createdAt) \(.url)"' 2>/dev/null)
+            { echo "Nothing has posted for **${{ steps.heal.outputs.hours }} h**."; echo
+              echo "- Last produce run: $last"
+              echo "- Ready to post: $(jq -r '.ready | if length==0 then "nothing" else join(", ") end' data/state/health.json)"
+              echo "- Building: $(jq -r '.building | if length==0 then "nothing" else join(", ") end' data/state/health.json)"
+              echo "- Breaker: $(jq -r 'if .breaker.cooldown_until then "OPEN until \(.breaker.cooldown_until) after \(.breaker.fails) Instagram failures" else "closed" end' data/state/health.json)"
+              echo; echo "This issue closes by itself when a post goes out."; } > stalled.md
+            gh label create stalled --color B60205 >/dev/null 2>&1 || true
+            gh issue create --title "Engine quiet for ${{ steps.heal.outputs.hours }} h" --label stalled --body-file stalled.md
+          elif [ -n "$open" ] && [ -n "${{ steps.heal.outputs.hours }}" ]; then
+            gh issue close "$open" -c "Posting resumed: last post ${{ steps.heal.outputs.hours }} h ago."
+          fi

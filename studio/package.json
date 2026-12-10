@@ -1,0 +1,43 @@
+{
+  "name": "remotion-playground",
+  "version": "1.0.0",
+  "description": "My Remotion video",
+  "repository": {},
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "@remotion/cli": "4.0.473",
+    "@remotion/google-fonts": "4.0.473",
+    "@remotion/tailwind-v4": "4.0.473",
+    "@remotion/three": "^4.0.473",
+    "@remotion/transitions": "4.0.473",
+    "@remotion/zod-types": "4.0.473",
+    "@types/three": "^0.185.4",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "remotion": "4.0.473",
+    "tailwindcss": "4.0.0",
+    "three": "^0.185.1",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@remotion/eslint-config-flat": "4.0.473",
+    "@types/react": "19.2.7",
+    "@types/web": "0.0.166",
+    "d3-geo": "^3.1.1",
+    "eslint": "9.19.0",
+    "prettier": "3.8.1",
+    "topojson-client": "^3.1.0",
+    "typescript": "5.9.3",
+    "world-atlas": "^2.0.2"
+  },
+  "scripts": {
+    "dev": "remotion studio",
+    "build": "remotion bundle",
+    "upgrade": "remotion upgrade",
+    "lint": "eslint src && tsc"
+  },
+  "sideEffects": [
+    "*.css"
+  ]
+}

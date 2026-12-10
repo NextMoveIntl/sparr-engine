@@ -1,0 +1,151 @@
+{
+ "enabled": true,
+ "autopost": true,
+ "account": "sparr.world",
+ "timezone": "Asia/Amman (UTC+3, no DST)",
+ "goal": "People using the app: sign-ups, and sessions posted and joined. Reach is the means, never the result.",
+ "agents": {
+  "models": [
+   "fable",
+   "opus",
+   "sonnet"
+  ],
+  "_note": "Best first. When a model's usage limit is reached, or it is busy or not available, engine/agent.sh runs the same role on the next one. The repo variable ENGINE_MODEL (comma-separated) replaces this list when set."
+ },
+ "cadence": {
+  "reels_per_week": 7,
+  "reels_per_week_range": [
+   6,
+   7
+  ],
+  "carousels_per_week": 3,
+  "post_hour_amman": 20,
+  "post_hours_allowed": [
+   12,
+   23
+  ],
+  "min_hours_between_posts": 3,
+  "max_posts_per_day": 2,
+  "max_gap_days": 1,
+  "_note": "Musab, 2026-12-01: a reel every day or two \"is very few man, very\". A reel goes out every day; carousels are a second post on top, at another hour, never instead of a reel. The mix of reach and convert reels, the length and the hour of each slot are the planner's decisions, written with their evidence in data/plan/strategy.json. Only the limits here are fixed.",
+  "max_reels_per_day": 1,
+  "feed_posts_per_week_min": 3,
+  "theme_from": "2026-12-09",
+  "_note_2026_12_07": "Musab, 2026-12-07: \"daily reels, and more stories and content ... we gotta make the account more active, we are barely posting\". A reel every day (reach), three or more theme feed posts a week on top (SOCIAL_THEME.md), and Stories every day (STORIES.md), which sit outside the feed limits."
+ },
+ "targets_24h": {
+  "skip_max_pct": 40,
+  "watch_min_s": 20,
+  "save_min_pct": 1.5
+ },
+ "reel": {
+  "min_seconds": 20,
+  "max_seconds": 180,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "loudness_lufs": -14,
+  "max_mb": 95,
+  "_note": "Platform limits only (a YouTube Short is at most 180 s). The planner sets each reel's target_seconds from the length table."
+ },
+ "script": {
+  "model_required": true,
+  "model_min_beats": 5,
+  "hook_reuse_days": 3650,
+  "topic_reuse_days": 60
+ },
+ "voice": {
+  "voice_name": "Fahad",
+  "voice_id": "rpGHcNQJvO8dFNNFNj1v",
+  "model_id": "auto",
+  "model_preference": [
+   "eleven_v4",
+   "eleven_v3",
+   "eleven_multilingual_v2"
+  ],
+  "settings": {
+   "stability": 0.5,
+   "similarity_boost": 0.75
+  },
+  "output_format": "mp3_44100_128",
+  "max_characters": 2600,
+  "max_takes_per_reel": 2,
+  "reserve_characters": 500,
+  "free_fallback": {
+   "enabled": true,
+   "voice": "ar-JO-TaimNeural",
+   "rate": "+8%"
+  },
+  "never_revoice": true,
+  "_note_2026_12_07": "Musab, 2026-12-07: \"rejection of the reel gotta be before we buy the script from eleven labs\". Every check on the words runs before the voice; a voice that was paid for is kept (release \"voices\") and reused when the same slot is rebuilt, never bought twice."
+ },
+ "platforms": {
+  "instagram": {
+   "enabled": true,
+   "reels_share_to_feed": true,
+   "_note": "The theme wants reels off the profile grid. The API cannot do that alone: share_to_feed false also keeps the reel out of the followers' home feed and costs reach. Kept true (reels are for reach). Musab can take a reel off the grid by hand (… > Remove from profile grid), or set this to false."
+  },
+  "youtube": {
+   "enabled": true,
+   "privacy": "public"
+  },
+  "tiktok": {
+   "enabled": true,
+   "mode": "draft"
+  }
+ },
+ "app": {
+  "exclude_uid_prefixes": [
+   "A4VLrU13"
+  ],
+  "conversion_window_days": 2,
+  "baseline_days": 28
+ },
+ "gate": {
+  "critic_min_score": 8,
+  "max_fix_rounds": 2,
+  "max_script_rounds": 2,
+  "hold_instead_of_post_on_fail": true
+ },
+ "holds": {
+  "amateur_fighter_named": "fail",
+  "club_or_gym_named": "fail",
+  "jordanian_professional_named": "hold_for_musab",
+  "news_without_two_sources": "drop",
+  "anything_about_minors": "drop"
+ },
+ "stories": {
+  "enabled": true,
+  "formats": [
+   "this-or-that",
+   "question",
+   "feature-steps",
+   "reel-question",
+   "proof",
+   "community"
+  ],
+  "max_sets_per_day": 2,
+  "max_frames_per_set": 4,
+  "planned_per_week_min": 4,
+  "hours_allowed": [
+   9,
+   23
+  ],
+  "default_hour": 17,
+  "tonight": {
+   "enabled": true,
+   "hour": 17,
+   "min_sessions": 4,
+   "window_hours": 14
+  },
+  "_note": "Musab, 2026-12-07: \"stories for conversion and engaging ... we arent uber, so we gotta keep people feel engaged and a community-like app\". The «tonight on the map» Story (story.yml, the day's real sessions) goes up only on a day with no other Story so far, any hand: \"i love to post the daily activities ... but on empty days, because i dont want to stack a billion stories\". It needs min_sessions or more, so an empty-looking night is never shown."
+ },
+ "recovery": {
+  "lease_hours": 9,
+  "max_late_days": 1,
+  "stall_hours": 30,
+  "breaker_fails": 3,
+  "breaker_cooldown_hours": 6,
+  "_note": "engine/doctor.mjs and the publish breaker (2026-12-10). A slot building longer than lease_hours was left by a killed run and is planned again (rejected after two tries). A ready feed piece more than max_late_days late becomes a reserve, so an outage never ends in a burst of catch-up posts. No feed post for stall_hours opens one 'stalled' issue that closes itself. breaker_fails Instagram failures in a row stop publishing for breaker_cooldown_hours."
+ }
+}

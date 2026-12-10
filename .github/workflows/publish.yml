@@ -1,0 +1,172 @@
+name: publish (Instagram, YouTube, TikTok)
+# Posts the ready pieces at the hours the planner chose: the feed inside its limits (a reel a day, at most
+# two feed posts a day), and Stories on top of them (they never count as a post). The only workflow that
+# holds a publish path. Order: Instagram first; only if Instagram published does the same reel go to
+# YouTube (public Short) and TikTok (a draft in the account's inbox: TikTok does not let an unaudited
+# app post in public, so Musab taps post). A YouTube or TikTok failure never undoes the Instagram post.
+on:
+  schedule:
+    - cron: "45 8-19 * * *" # every hour at :45, 11:45 to 22:45 Amman. A piece goes out on the run before its hour.
+  workflow_dispatch:
+    inputs:
+      id: { description: "Post this queue id now (optional)", required: false }
+      test: { description: "Rehearsal: upload to Instagram and stop before publishing; YouTube private; TikTok not sent", type: boolean, default: false }
+# Its own group: a two-hour think run never makes a post wait. Pushes are rebased (engine/push.sh), so
+# runs in other groups never collide on the files.
+concurrency: { group: publish, cancel-in-progress: false }
+permissions: { contents: write, issues: write, actions: write }
+jobs:
+  publish:
+    # Nothing runs on a schedule until setup.sh has stored the keys and set ENGINE_READY.
+    if: vars.ENGINE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      INPUT_ID: ${{ inputs.id }}
+      MODE: ${{ inputs.test && 'test' || 'commit' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/state
+        with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Git identity
+        run: git config --global user.name "sparr-engine" && git config --global user.email "engine@sparr.world"
+      - name: Not a stale run
+        if: github.event_name == 'schedule'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash engine/fresh.sh 50
+      - name: Clear stale runs, then heal the state (engine/doctor.mjs)
+        env: { GH_TOKEN: "${{ github.token }}", ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          bash engine/reap.sh 90 10 || true
+          node engine/ig.mjs recent > "$RUNNER_TEMP/recent.json" || true
+          node engine/doctor.mjs "$RUNNER_TEMP/recent.json"
+          bash engine/push.sh "doctor before publish [skip ci]" data
+      - name: Story numbers (readable only while a Story is live)
+        continue-on-error: true
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" }
+        run: node engine/ig.mjs stories
+      - name: Old posts the planner chose to remove (data/plan/cleanup.json; never a reel)
+        continue-on-error: true
+        if: hashFiles('data/plan/cleanup.json') != '' && !inputs.test
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" }
+        run: node engine/ig.mjs cleanup --commit
+      - name: What is due
+        id: due
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" }
+        run: |
+          if [ -n "$INPUT_ID" ]; then
+            case "$INPUT_ID" in *[!A-Za-z0-9._-]*) echo "bad id"; exit 1;; esac
+            [ -f "data/queue/$INPUT_ID/post.json" ] || { echo "no such piece in the queue"; exit 1; }
+            echo "id=$INPUT_ID" >> $GITHUB_OUTPUT
+            echo "kind=$(jq -r .kind "data/queue/$INPUT_ID/post.json")" >> $GITHUB_OUTPUT
+          else
+            H=$(node engine/ig.mjs last-post | jq -r '.hours_since_last_post | floor')
+            node engine/queue.mjs due "$H"
+          fi
+      - name: Hard rules, once more
+        if: steps.due.outputs.id != ''
+        env: { ID: "${{ steps.due.outputs.id }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          set +e; node engine/lint.mjs data/queue/$ID; c=$?; set -e
+          if [ $c -eq 1 ]; then node engine/queue.mjs set $ID held "lint failed at publish time"; bash engine/push.sh "hold $ID: lint at publish [skip ci]" data; exit 1; fi
+          if [ $c -eq 4 ] && [ "$(jq -r '.approved // false' data/queue/$ID/post.json)" != "true" ]; then echo "held by design and not approved"; exit 1; fi
+      - name: Fetch the reel
+        if: steps.due.outputs.id != '' && steps.due.outputs.kind == 'reel'
+        env: { GH_TOKEN: "${{ secrets.STATE_TOKEN }}", GH_REPO: "${{ vars.STATE_REPO }}", ID: "${{ steps.due.outputs.id }}" }
+        run: gh release download queue -p "$ID.mp4" -O "data/queue/$ID/reel.mp4"
+      - name: Put the files where Instagram can fetch them
+        id: media
+        if: steps.due.outputs.id != ''
+        env: { MEDIA_DEPLOY_KEY: "${{ secrets.MEDIA_DEPLOY_KEY }}", MEDIA_REPO: "${{ vars.MEDIA_REPO }}", ID: "${{ steps.due.outputs.id }}" }
+        run: |
+          mkdir -p ~/.ssh && echo "$MEDIA_DEPLOY_KEY" > ~/.ssh/media && chmod 600 ~/.ssh/media
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/media -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          # The public repo holds ONE post at a time, as a single commit with no history, served by
+          # GitHub Pages (real content types, files up to 100 MB). It is wiped by the next post.
+          mkdir -p media/$ID && cd media && git init -q -b main
+          echo 'Files on their way to @sparr.world. Managed automatically.' > README.md && touch .nojekyll
+          for f in $(jq -r '[.video, .cover, (.images // [])[]] | map(select(. != null)) | .[]' ../data/queue/$ID/post.json); do cp "../data/queue/$ID/$f" $ID/; done
+          git add -A && git commit -q -m "media $ID"
+          git push -q -f "git@github.com:$MEDIA_REPO.git" main
+          cd .. && rm -f ~/.ssh/media
+          OWNER=$(echo "$MEDIA_REPO" | cut -d/ -f1 | tr 'A-Z' 'a-z'); NAME=$(echo "$MEDIA_REPO" | cut -d/ -f2)
+          BASE=https://$OWNER.github.io/$NAME/$ID
+          FIRST=$(jq -r '.video // .cover // .images[0]' data/queue/$ID/post.json)
+          WANT=$(stat -c %s "media/$ID/$FIRST")
+          for i in $(seq 1 40); do
+            GOT=$(curl -sIL "$BASE/$FIRST" | tr -d '\r' | awk 'tolower($1)=="content-length:"{v=$2} END{print v}')
+            [ "$GOT" = "$WANT" ] && break; sleep 15
+          done
+          [ "$GOT" = "$WANT" ] || { echo "the public copy never appeared at $BASE/$FIRST"; exit 1; }
+          rm -rf media
+          echo "base=$BASE" >> $GITHUB_OUTPUT
+      - name: Instagram
+        id: pub
+        if: steps.due.outputs.id != ''
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}", MEDIA_BASE_URL: "${{ steps.media.outputs.base }}", ID: "${{ steps.due.outputs.id }}" }
+        run: node engine/ig.mjs publish data/queue/$ID --$MODE
+      - name: Record the post at once, and the breaker
+        # The moment Instagram accepts a post, ig.mjs writes its media_id into post.json. Push that before
+        # anything else, so a run that dies from here on can never leave the piece "ready" to post twice.
+        if: always() && steps.due.outputs.id != '' && !inputs.test
+        env: { ID: "${{ steps.due.outputs.id }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          if [ "$(jq -r '.media_id // ""' data/queue/$ID/post.json)" != "" ]; then
+            node engine/queue.mjs breaker ok
+          elif [ "${{ job.status }}" != "success" ] || [ "${{ steps.pub.outcome }}" = "failure" ]; then
+            [ "${{ steps.pub.outcome }}" = "failure" ] && node engine/queue.mjs breaker fail
+            # A poison piece (missing file, a container Instagram refuses) must not block every piece behind
+            # it: after two failed attempts it is held with the reason and the next one goes.
+            n=$(( $(jq -r '.publish_failures // 0' data/queue/$ID/post.json) + 1 ))
+            jq --argjson n $n '.publish_failures=$n' data/queue/$ID/post.json > p.tmp && mv p.tmp data/queue/$ID/post.json
+            if [ $n -ge 2 ]; then node engine/queue.mjs set $ID held "publish failed $n times: see the publish runs"; fi
+          fi
+          bash engine/push.sh "publish $ID: recorded [skip ci]" data/queue/$ID/post.json data/state data/plan/current.json
+      - name: YouTube
+        id: yt
+        if: steps.due.outputs.kind == 'reel' && (steps.pub.outputs.media_id != '' || inputs.test)
+        continue-on-error: true
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", ID: "${{ steps.due.outputs.id }}" }
+        run: |
+          if [ "$(jq -r .platforms.youtube.enabled engine/config.json)" != "true" ] || [ ! -f data/secrets/yt_token.enc ]; then echo "youtube: off or not connected"; exit 0; fi
+          node engine/yt.mjs upload data/queue/$ID --$MODE
+      - name: TikTok (draft to the inbox)
+        id: tt
+        if: steps.due.outputs.kind == 'reel' && steps.pub.outputs.media_id != ''
+        continue-on-error: true
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", ID: "${{ steps.due.outputs.id }}" }
+        run: |
+          if [ "$(jq -r .platforms.tiktok.enabled engine/config.json)" != "true" ] || [ ! -f data/secrets/tt_token.enc ]; then echo "tiktok: off or not connected"; exit 0; fi
+          node engine/tt.mjs draft data/queue/$ID --commit
+      - name: Keep the TikTok login, the Story numbers and the cleanup record
+        # TikTok replaces its login on every renewal: push the new sealed copy before anything else can fail.
+        if: always()
+        env: { STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          paths=""; for f in data/secrets/tt_token.enc data/stories data/plan/cleanup.json data/media; do [ -e "$f" ] && paths="$paths $f"; done
+          bash engine/push.sh "tiktok login, story numbers, cleanup [skip ci]" $paths
+      - name: Tell Musab the TikTok draft is waiting
+        if: steps.tt.outputs.tiktok_publish_id != ''
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", ID: "${{ steps.due.outputs.id }}" }
+        run: |
+          for n in $(gh issue list --label tiktok --state open --json number -q '.[].number'); do gh issue close "$n" >/dev/null || true; done
+          { echo "The reel **$ID** is in the TikTok inbox of @sparrapp. Open TikTok, tap the notification, paste this caption, post."; echo; echo '```'; cat "data/queue/$ID/caption.txt"; echo '```'; echo; echo "Instagram: ${{ steps.pub.outputs.permalink }}"; [ -n "${{ steps.yt.outputs.youtube_url }}" ] && echo "YouTube: ${{ steps.yt.outputs.youtube_url }}"; } > tt_issue.md
+          gh issue create --title "TikTok draft: $ID" --label tiktok --body-file tt_issue.md || gh issue create --title "TikTok draft: $ID" --body-file tt_issue.md
+          rm -f tt_issue.md
+      - name: File it
+        if: steps.due.outputs.id != '' && steps.pub.outputs.media_id != ''
+        env: { GH_TOKEN: "${{ github.token }}", ID: "${{ steps.due.outputs.id }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" , GH_STATE: "${{ secrets.STATE_TOKEN }}", STATE_REPO: "${{ vars.STATE_REPO }}" }
+        run: |
+          rm -f data/queue/$ID/reel.mp4
+          node engine/queue.mjs file $ID "${{ steps.pub.outputs.media_id }}" "${{ steps.pub.outputs.permalink }}"
+          bash engine/push.sh "posted $ID ${{ steps.pub.outputs.permalink }} [skip ci]" data
+          GH_TOKEN="$GH_STATE" gh release delete-asset queue "$ID.mp4" -y -R "$STATE_REPO" || true
+          { echo "### Posted $ID"; echo "- Instagram: ${{ steps.pub.outputs.permalink }}"; echo "- YouTube: ${{ steps.yt.outputs.youtube_url || steps.yt.outcome }}"; echo "- TikTok draft: ${{ steps.tt.outputs.tiktok_publish_id || steps.tt.outcome }}"; } >> $GITHUB_STEP_SUMMARY
+      - name: Tell Musab if a platform broke
+        if: always() && steps.due.outputs.id != '' && (failure() || steps.yt.outcome == 'failure' || steps.tt.outcome == 'failure')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh issue create --title "Publish problem $(date -u +%F)" --body "Run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} for \`${{ steps.due.outputs.id }}\`. Instagram: ${{ steps.pub.outputs.permalink || steps.pub.outcome }}. YouTube: ${{ steps.yt.outcome }}. TikTok: ${{ steps.tt.outcome }}. Nothing was posted on Instagram unless a link is shown here." || true

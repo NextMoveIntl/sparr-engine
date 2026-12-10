@@ -1,0 +1,31 @@
+name: state
+description: >
+  Mount the engine's private state (the repository named by STATE_REPO: data/ and standards/) into the
+  workspace as ./data and ./standards. The code in this public repository reads and writes those paths
+  exactly as if they were its own; engine/push.sh sends every change under them back to the state repo.
+  The token is never written into a git config: an agent that reads the web must not be able to find it.
+inputs:
+  token: { required: true, description: "A fine-grained token with Contents read/write on the state repo" }
+  repo: { required: true, description: "owner/name of the private state repository" }
+  ref: { default: "main", description: "Branch of the state repo to mount" }
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: ${{ inputs.repo }}
+        token: ${{ inputs.token }}
+        ref: ${{ inputs.ref }}
+        path: .state
+        persist-credentials: false
+        sparse-checkout: |
+          data
+          standards
+        sparse-checkout-cone-mode: true
+    - name: Mount
+      shell: bash
+      run: |
+        rm -rf data standards
+        ln -s .state/data data && ln -s .state/standards standards
+        git -C .state config user.name "sparr-engine" && git -C .state config user.email "engine@sparr.world"
+        echo "state: $(git -C .state log -1 --format='%h %s' | cut -c1-80)"

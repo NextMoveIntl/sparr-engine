@@ -1,0 +1,45 @@
+name: command (Musab's replies on issues)
+# /approve          release a held piece into the next posting slot
+# /reject <why>     drop it; the reason goes to the analyst
+# /note <text>      feedback on anything; goes to the analyst and the writer
+# /pause  /resume   the kill switch (engine.enabled)
+# Only the repository owner's and org members' comments count.
+on:
+  issue_comment: { types: [created] }
+concurrency: { group: repo-writer, cancel-in-progress: false }
+permissions: { contents: write, issues: write }
+jobs:
+  command:
+    if: vars.ENGINE_READY == 'true' && startsWith(github.event.comment.body, '/') && contains(fromJson('["OWNER","MEMBER"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BODY: ${{ github.event.comment.body }}
+      TITLE: ${{ github.event.issue.title }}
+      APPROVED_BY: ${{ github.event.comment.user.login }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/state
+        with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          git config --global user.name "sparr-engine" && git config --global user.email "engine@sparr.world"
+          cmd=$(printf '%s' "$BODY" | head -1 | awk '{print $1}')
+          rest=$(printf '%s' "$BODY" | sed '1s/^[^ ]* *//')
+          id=$(printf '%s' "$TITLE" | sed -n 's/^Held: //p')
+          stamp=$(date -u +%F-%H%M)
+          mkdir -p data/inbox/notes
+          case "$cmd" in
+            /approve) [ -n "$id" ] && node engine/queue.mjs set "$id" ready "approved by $APPROVED_BY" && msg="Queued for the next posting slot." ;;
+            /reject)  [ -n "$id" ] && node engine/queue.mjs set "$id" rejected "$rest" && printf '# Rejected: %s\n\n%s\n' "$id" "$rest" > data/inbox/notes/$stamp-reject.md && msg="Dropped. The reason is filed for the analyst." ;;
+            /note)    printf '# Note from Musab (%s)\n\nOn: %s\n\n%s\n' "$stamp" "$TITLE" "$rest" > data/inbox/notes/$stamp-note.md && msg="Filed. The analyst and the writer read it on their next run." ;;
+            /pause)   jq '.enabled=false' engine/config.json > c.json && mv c.json engine/config.json && msg="Engine paused. Nothing builds or posts until /resume." ;;
+            /resume)  jq '.enabled=true' engine/config.json > c.json && mv c.json engine/config.json && msg="Engine running." ;;
+            *) msg="Unknown command. Use /approve, /reject <why>, /note <text>, /pause or /resume." ;;
+          esac
+          bash engine/push.sh "command $cmd ${id} [skip ci]" data engine/config.json || msg="$msg (but the change could not be saved: see the run)"
+          gh issue comment ${{ github.event.issue.number }} --body "${msg:-Nothing to do: this issue is not a held piece.}"
+          case "$cmd" in /approve|/reject) gh issue close ${{ github.event.issue.number }} ;; esac

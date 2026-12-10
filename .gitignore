@@ -1,0 +1,15 @@
+node_modules
+.env
+*.env
+studio/out
+studio/dist
+work/
+__pycache__
+desktop.ini
+.DS_Store
+/data
+/standards
+/.state
+sealed/
+studio/build/
+engine/*.enc

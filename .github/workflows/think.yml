@@ -1,0 +1,99 @@
+name: think (read, analyse, plan)
+# Every evening, an hour after the usual posting slot: pull Instagram, TikTok, YouTube and the app's own
+# numbers, rebuild the table, let the analyst write the post-mortems and the learnings, then let the
+# planner set the strategy, the campaign and the next 14 days.
+#
+# Secrets are given to the one step that needs them and to no other. The agent steps receive the
+# Claude token only: an agent that reads the web must not be able to reach a publishing credential,
+# not even through the environment of the shell that started it.
+on:
+  schedule:
+    - cron: "5 18 * * *" # 21:05 Amman
+  workflow_dispatch:
+    inputs:
+      skip_agents: { description: "Only pull numbers (no analyst, no planner)", type: boolean, default: false }
+concurrency: { group: repo-writer, cancel-in-progress: false }
+permissions: { contents: write, issues: write }
+jobs:
+  think:
+    # Nothing runs on a schedule until setup.sh has stored the keys and set ENGINE_READY.
+    if: vars.ENGINE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/state
+        with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
+      - uses: ./.github/actions/setup
+        with: { agent: "true" }
+      - name: Engine switch
+        id: sw
+        run: echo "on=$(jq -r .enabled engine/config.json)" >> $GITHUB_OUTPUT
+      - name: Keep the Instagram token alive (weekly)
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" }
+        run: |
+          saved=$(jq -r .saved data/secrets/ig_token.enc)
+          age=$(( ( $(date +%s) - $(date -d "$saved" +%s) ) / 86400 ))
+          echo "token sealed $age days ago"
+          if [ $age -ge 7 ]; then node engine/ig.mjs refresh; fi
+      - name: Pull Instagram
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", IG_USER_ID: "${{ secrets.IG_USER_ID }}" }
+        run: node engine/ig.mjs pull
+      - name: Pull TikTok
+        # TikTok replaces its login on every renewal. The new sealed copy is pushed in the next step,
+        # before anything else can fail, or the next run would be locked out.
+        continue-on-error: true
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}" }
+        run: |
+          if [ "$(jq -r .platforms.tiktok.enabled engine/config.json)" = "true" ] && [ -f data/secrets/tt_token.enc ]; then node engine/tt.mjs pull; else echo "tiktok: off or not connected"; fi
+      - name: Keep the TikTok login
+        if: always()
+        env: { PUSH_URL: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          bash engine/push.sh "tiktok: renewed login [skip ci]" data/secrets/tt_token.enc
+      - name: Pull YouTube
+        continue-on-error: true
+        env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}" }
+        run: |
+          if [ "$(jq -r .platforms.youtube.enabled engine/config.json)" = "true" ] && [ -f data/secrets/yt_token.enc ]; then node engine/yt.mjs pull; else echo "youtube: off or not connected"; fi
+      - name: Pull the app (sign-ups and sessions, counts only)
+        continue-on-error: true
+        env: { APP_SA_B64: "${{ secrets.APP_SA_B64 }}" }
+        run: node engine/app.mjs pull
+      - name: Table
+        run: node engine/table.mjs
+      - name: Analyst
+        if: steps.sw.outputs.on == 'true' && inputs.skip_agents != true
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }
+        run: bash engine/agent.sh analyst 45 "Daily run. The table is fresh. Write the post-mortems that are due (the app first), work the backlog, read the app and the campaign, keep devices.md, update LEARNINGS.md, write the run note."
+      - name: Planner
+        if: steps.sw.outputs.on == 'true' && inputs.skip_agents != true
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }
+        run: |
+          planned=$(jq '[.slots[] | select(.status=="planned")] | length' data/plan/current.json 2>/dev/null || echo 0)
+          dow=$(TZ=Asia/Amman date +%u)
+          if [ "$planned" -lt 7 ] || [ "$dow" = "6" ] || ! node engine/queue.mjs check >/dev/null 2>&1; then mode="Full run: read the app and the table, set the strategy and the campaign, re-plan the next 14 days, then the news scan."; else mode="Light run: the plan has $planned slots ahead and passes the check. Re-read the strategy against today's numbers and change it only if they moved; do the news scan; change nothing else."; fi
+          bash engine/agent.sh planner 40 "$mode" || true
+          # The plan must sit inside the fixed limits. One chance to repair it; after that Musab is told.
+          if ! node engine/queue.mjs check > work/plan_check.json 2>&1; then
+            bash engine/agent.sh planner 25 "REPAIR RUN. The plan you wrote breaks these limits. Fix exactly these and nothing else, then run the check again: $(jq -c .errors work/plan_check.json 2>/dev/null || cat work/plan_check.json)" || true
+            node engine/queue.mjs check > work/plan_check.json 2>&1 || echo "ALERT: the plan still breaks a fixed limit after a repair run: $(jq -c .errors work/plan_check.json 2>/dev/null)" >> "data/insights/runs/$(date -u +%F).md"
+          fi
+      - name: Alerts for Musab
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          f=data/insights/runs/$(date -u +%F).md
+          if [ -f "$f" ] && grep -q "ALERT:" "$f" data/insights/LEARNINGS.md 2>/dev/null; then
+            # Public issue: a pointer only. The alert itself is in the private run note.
+            body="The analyst raised an alert. Read it (private): https://github.com/${{ vars.STATE_REPO }}/blob/main/$f"
+            gh issue create --title "Engine alert $(date -u +%F)" --label alert --body "$body" || gh issue create --title "Engine alert $(date -u +%F)" --body "$body" || true
+          fi
+      - name: Commit
+        if: always()
+        env: { PUSH_URL: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
+        run: |
+          paths="data data/secrets/ig_token.enc"; [ -e data/secrets/tt_token.enc ] && paths="$paths data/secrets/tt_token.enc"
+          bash engine/push.sh "think: numbers, analysis and plan for $(date -u +%F)" $paths
+          node engine/queue.mjs status >> $GITHUB_STEP_SUMMARY
