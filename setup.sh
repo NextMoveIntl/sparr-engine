@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup of the public engine repository, run by the owner from Git Bash in this folder:
-#   bash setup.sh
+#   bash setup.sh                 everything
+#   bash setup.sh --state-only    only the state token (step 1)
 # Stores every key as an encrypted GitHub secret of this repository. Nothing secret is printed and
 # nothing secret is written to a file. Safe to run again: an empty answer skips a step. It does NOT arm
 # the schedules (ENGINE_READY): the cut-over from the old private engine does that, so the two never
@@ -24,10 +25,16 @@ echo "  Generate, copy. If the org asks to approve the token, approve it under N
 read -r -s -p "Paste the token (hidden), then Enter. Empty skips: " ST; echo
 if [ -n "$ST" ]; then
   if GH_TOKEN="$ST" gh api "repos/$S" -q .full_name >/dev/null 2>&1; then printf '%s' "$ST" | gh secret set STATE_TOKEN -R $R; echo "stored (it can read $S)"
-  else echo "That token cannot read $S yet (not approved, or wrong repository). Not stored; run again."; fi
+  else
+    echo "That token cannot read $S. Two usual causes:"
+    echo "  - Resource owner was left on your personal account: it must be NextMoveIntl."
+    echo "  - The org holds it for approval: https://github.com/organizations/NextMoveIntl/settings/personal-access-token-requests"
+    echo "Not stored. Run:  bash setup.sh --state-only"
+  fi
 fi
 unset ST
 gh variable set STATE_REPO -R $R --body "$S" >/dev/null
+[ "${1:-}" = "--state-only" ] && exit 0
 
 say "2/6  Engine key and Instagram id (from $OLD/engine/.env)"
 envget ENGINE_KEY | gh secret set ENGINE_KEY -R $R
