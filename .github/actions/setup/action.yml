@@ -22,7 +22,9 @@ runs:
       shell: bash
       working-directory: studio
       run: |
-        npm ci --no-audit --no-fund
+        # Network blips happen (2026-12-10: the Chrome download stalled and killed a build): retry.
+        for i in 1 2 3 4; do npm ci --no-audit --no-fund && break; echo "npm ci failed (try $i)"; sleep $((i*20)); done
+        for i in 1 2 3 4; do npx remotion browser ensure && break; echo "browser download failed (try $i)"; sleep $((i*20)); done
         npx remotion browser ensure
         python3 -m pip install --quiet --break-system-packages numpy scipy pillow 2>/dev/null || python3 -m pip install --quiet numpy scipy pillow
     - name: Claude Code

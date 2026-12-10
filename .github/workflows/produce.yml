@@ -304,7 +304,20 @@ jobs:
           jq --arg id "$ID" '.slots[] | select(.id==$id)' data/plan/current.json > slot.json
           [ -f work/$ID/lint.json ] || echo '{"fail":[],"hold":[],"warn":[]}' > work/$ID/lint.json
           status=held; why=""
-          if [ "$KIND" = "reel" ]; then
+          # The build job died before any review (a network blip, a killed machine): that says nothing
+          # about the piece. The slot goes back to the plan for one more try instead of being held.
+          if [ "${{ needs.build.result }}" != "success" ] && [ -z "${{ needs.build.outputs.verdict }}" ]; then
+            if [ "$(jq -r '.attempts // 0' slot.json)" -lt 2 ]; then
+              node engine/queue.mjs set "$ID" planned "build job failed before review (infrastructure): planned again"
+              bash engine/push.sh "produce $ID, infrastructure failure: planned again [skip ci]" data
+              git push -q "$PUSH_URL" --delete piece/$ID || true
+              echo "### $ID: build job failed before review, planned again" >> $GITHUB_STEP_SUMMARY
+              exit 0
+            fi
+            why="the build job failed twice before review (infrastructure)"
+          fi
+          if [ -n "$why" ]; then :
+          elif [ "$KIND" = "reel" ]; then
             if [ "${{ needs.build.outputs.verdict }}" != "pass" ]; then why="stopped before render: lint, script review, build or critic (see script_review.json, critic.json, lint.json, HELD.md)"
             elif [ "${{ needs.render.result }}" != "success" ]; then why="render failed"
             elif [ "${{ steps.file.outputs.qa }}" != "0" ]; then why="the rendered file failed qa.json"
