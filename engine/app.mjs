@@ -113,7 +113,13 @@ async function load() {
     readAll(sa, token, "activities", ["creatorId", "participants", "verifiedAttendees", "scheduledTimestamp", "createdAt", "status"]),
     readAll(sa, token, "hub_activities", ["coachId", "participants", "verifiedAttendees", "dateMillis", "createdAt", "status"]),
   ]);
-  return { sa, u, a, h };
+  // Coaches and gyms (HARD_RULES §4d): counts only, read after invite pieces. A read that fails leaves them out.
+  const [c, ga, g] = await Promise.all([
+    readAll(sa, token, "coaches", ["active", "listed", "suspended", "firstListedAt"]).catch(() => null),
+    readAll(sa, token, "hub_applications", ["status", "submittedAt"]).catch(() => null),
+    readAll(sa, token, "hubs", ["status"]).catch(() => null),
+  ]);
+  return { sa, u, a, h, c, ga, g };
 }
 
 async function pull() {
@@ -229,6 +235,15 @@ async function pull() {
     sessions: { last_7d: supply(0, 7), previous_7d: supply(7, 14), last_30d: supply(0, 30) },
     funnel_cohort: "signed up 3 to 33 days ago", funnel, weakest_step: weakest,
     cohorts_by_week, cohorts_by_region_30d,
+    coaches_and_gyms: {
+      coaches_listed: data.c ? data.c.filter((x) => x.active === true && x.listed === true && x.suspended !== true).length : null,
+      coaches_listed_7d: data.c ? data.c.filter((x) => toMs(x.firstListedAt) && now - toMs(x.firstListedAt) <= 7 * DAY).length : null,
+      coaches_listed_prev_7d: data.c ? data.c.filter((x) => toMs(x.firstListedAt) && now - toMs(x.firstListedAt) > 7 * DAY && now - toMs(x.firstListedAt) <= 14 * DAY).length : null,
+      gym_applications_7d: data.ga ? data.ga.filter((x) => toMs(x.submittedAt) && now - toMs(x.submittedAt) <= 7 * DAY).length : null,
+      gym_applications_30d: data.ga ? data.ga.filter((x) => toMs(x.submittedAt) && now - toMs(x.submittedAt) <= 30 * DAY).length : null,
+      gyms_active: data.g ? data.g.filter((x) => x.status === "ACTIVE").length : null,
+      note: "Never said on the feed (FACTS.md). Read after invite pieces (HARD_RULES §4d).",
+    },
     signups_by_platform_by_day: Object.fromEntries(Object.entries(platformByDay).sort().map(([k, v]) => [k, safeBreakdown(v, 3)])),
   };
   const dir = path.join(ROOT, "data", "app");

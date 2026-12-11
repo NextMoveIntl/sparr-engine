@@ -1,4 +1,5 @@
 name: publish (Instagram, YouTube, TikTok)
+run-name: "${{ github.workflow }} · ${{ inputs.id || (inputs.test && 'test') || 'tick' }}"
 # Posts the ready pieces at the hours the planner chose: the feed inside its limits (a reel a day, at most
 # two feed posts a day), and Stories on top of them (they never count as a post). The only workflow that
 # holds a publish path. Order: Instagram first; only if Instagram published does the same reel go to
@@ -26,6 +27,10 @@ jobs:
       MODE: ${{ inputs.test && 'test' || 'commit' }}
     steps:
       - uses: actions/checkout@v4
+      # First, before anything: the clock, GitHub's cron and a hand start never run one slot twice.
+      - name: One run per slot
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash engine/once.sh publish.yml
       - uses: ./.github/actions/state
         with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
       - uses: actions/setup-node@v4

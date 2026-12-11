@@ -64,11 +64,12 @@ The next 14 days, one entry per slot.
     "new_thing": "the one thing in this reel the account has not shown before (a device, an object, a camera move, a way of opening)",
     "frame0_world": "ring-overhead | gym-floor | pov | close-object | body-part | face-off | low-canvas | walked-down | ring-profile",
     "feature": "coaching | gyms-map | groups | null",
+    "invite": "coach | gym | null (HARD_RULES §4d: sent by the fighter to his coach or his gym's owner)",
     "trial": false,
     "recovery": false,
     "campaign": null,
     "tile": "feed posts only: photo | screen | statement | proof | marker | steps",
-    "format": "stories only: this-or-that | question | feature-steps | reel-question | proof | community",
+    "format": "stories only: this-or-that | question | feature-steps | reel-question | proof | community | invite",
     "why_this": "the rows of table.md and the line of LEARNINGS.md it rests on, with the numbers",
     "test": "the one thing this reel tests that we do not know yet, or null" }
  ]
@@ -106,6 +107,15 @@ Fixed, and checked by `node engine/queue.mjs check` after you finish (run it you
 - **The old grid.** You may list old feed posts that fail the theme in `data/plan/cleanup.json` (`[{ "media_id", "why" }]`, ids from `data/media/`). Never a reel. Plan the replacement tiles first; at most three go a day. Say in the notes what you listed.
 - **Never about gyms' price** (Musab, 2026-12-07): nothing about what a gym pays, free or paid.
 - **Do not plan words the critic will reject after the voice.** A reel slot's `premise`, `working_hook` and `frame0_world` must already show how the payoff is pictured; the script review now checks the picture plan before the voice is bought.
+
+### Musab, 2026-12-11 (HARD_RULES §4d), checked by `queue.mjs check`
+
+*"the engine dosnt create content about teh pt coaches on the app, or hte gyms on the app, not that they exist, we want to invite them in a way that gets people to share and use the app and look for more people and so."*
+
+- **Every seven days, at least one coach invite and one gym invite** (`"invite": "coach"` / `"gym"`), on any surface: a carousel for the coach or the owner, a Story set with `"format": "invite"`, or a reel.
+- **At most one invite reel in seven days.** It is a `convert` reel with `feature` `coaching` (coach) or `gyms-map` (gym), so it also counts as a feature reel and follows their rotation. The hook is the fighter's own problem; the coach or the owner is who the send names.
+- **Never an announcement** ("coaches are on Sparr"). The premise names the moment in the coach's or owner's week the fighter recognises, and what changes for him. Real coaches and gyms are never featured or named.
+- Write in `why_this` which number you will read after it (listed coaches, coaches listed in 7 days, gym applications in 7 days in *The app now*), and read the last invite pieces against them in the notes.
 
 ## 4. Real life
 

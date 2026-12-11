@@ -1,0 +1,27 @@
+name: ci (schedule, clock, syntax)
+# Runs on every push that touches the engine's timing or code: the clock (clock/), GitHub's cron lines and
+# engine/schedule.json must agree, the slot arithmetic must hold, and every script must parse.
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/**", "engine/**", "clock/**"]
+  pull_request:
+    paths: [".github/workflows/**", "engine/**", "clock/**"]
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Schedule and workflows agree
+        run: node engine/schedule.mjs check
+      - name: Slot arithmetic
+        run: node engine/slots.test.mjs
+      - name: Every script parses
+        run: |
+          for f in engine/*.mjs clock/src/*.js; do node --check "$f"; done
+          for f in engine/*.sh; do bash -n "$f"; done

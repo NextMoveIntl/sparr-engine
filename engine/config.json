@@ -122,7 +122,8 @@
    "feature-steps",
    "reel-question",
    "proof",
-   "community"
+   "community",
+   "invite"
   ],
   "max_sets_per_day": 2,
   "max_frames_per_set": 4,

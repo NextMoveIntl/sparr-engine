@@ -1,4 +1,5 @@
 name: doctor (recover from delays, stuck runs and outages)
+run-name: "${{ github.workflow }} · ${{ 'tick' }}"
 # Every two hours, and at the start of every publish run: clear runs that queued or hung too long, file
 # pieces that went out on a run that died, free slots stuck in "building", step late pieces aside so an
 # outage never ends in a burst of catch-up posts, and tell Musab once (one issue, closed by itself when
@@ -17,6 +18,10 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
+      # First, before anything: the clock, GitHub's cron and a hand start never run one slot twice.
+      - name: One run per slot
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash engine/once.sh doctor.yml
       - uses: ./.github/actions/state
         with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
       - uses: actions/setup-node@v4

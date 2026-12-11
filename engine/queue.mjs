@@ -198,6 +198,17 @@ if (cmd === "next") {
     const feat = reelsAhead.filter((s) => s.feature);
     for (const [lo, hi] of [[1, 7], [8, 14]]) { const n = feat.filter((s) => s.date >= addDays(today, lo) && s.date <= addDays(today, hi)).length; if (n < 2) err.push(`${n} feature reels for ${addDays(today, lo)} to ${addDays(today, hi)}; at least 2 a week (coaching, gyms-map, groups), Musab 2026-12-07`); }
     for (let i = 1; i < feat.length; i++) { if (feat[i].feature === feat[i - 1].feature && (feat[i].status === "planned")) err.push(`${feat[i].id}: the same feature («${feat[i].feature}») twice in a row; rotate`); if (addDays(feat[i - 1].date, 1) === feat[i].date && feat[i].status === "planned") err.push(`${feat[i].id}: feature reels on consecutive days`); }
+    // Musab, 2026-12-11 (HARD_RULES §4d): invite the coaches and the gyms, every week, through the fighter's send.
+    for (const s of all14.filter((s) => s.status === "planned" && s.invite != null)) {
+      if (!["coach", "gym"].includes(s.invite)) err.push(`${s.id}: invite «${s.invite}» is coach, gym or null`);
+      if (s.kind === "reel" && s.invite && (s.job !== "convert" || s.feature !== (s.invite === "coach" ? "coaching" : "gyms-map"))) err.push(`${s.id}: an invite reel is a convert reel with feature ${s.invite === "coach" ? "coaching" : "gyms-map"} (HARD_RULES §4d)`);
+    }
+    for (const [lo, hi] of [[1, 7], [8, 14]]) {
+      const win = all14.filter((s) => s.date >= addDays(today, lo) && s.date <= addDays(today, hi));
+      for (const who of ["coach", "gym"]) if (!win.some((s) => s.invite === who)) err.push(`no ${who} invite for ${addDays(today, lo)} to ${addDays(today, hi)}; at least one a week (HARD_RULES §4d, Musab 2026-12-11)`);
+      const reels = win.filter((s) => s.kind === "reel" && s.invite);
+      if (reels.length > 1) err.push(`${reels.length} invite reels for ${addDays(today, lo)} to ${addDays(today, hi)} (${reels.map((s) => s.id).join(", ")}); at most one a week`);
+    }
     // Recovery: the last two posted reels both missed the skip target at their latest reading.
     const tf = path.join(ROOT, "data/insights/table.json");
     if (fs.existsSync(tf)) {

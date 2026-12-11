@@ -192,6 +192,17 @@ if (brief.feature != null && brief.feature !== "") {
   if (!["coaching", "gyms-map", "groups"].includes(brief.feature)) fail.push(`brief.feature «${brief.feature}» is not coaching, gyms-map or groups`);
   if ((brief.job ?? "") !== "convert") fail.push("a feature reel has job convert: the fighter's problem first, the feature as the answer");
 }
+// Musab, 2026-12-11 (HARD_RULES §4d): an invite is sent by the fighter to his coach or his gym's owner.
+if (brief.invite != null && brief.invite !== "") {
+  if (!["coach", "gym"].includes(brief.invite)) fail.push(`brief.invite «${brief.invite}» is coach, gym or null`);
+  else if (caption) {
+    const C = norm(caption);
+    // The ask itself, not just the word: a send verb, then the coach or the owner, within a few words.
+    const ask = brief.invite === "coach" ? /(ابعث|ابعت|ارسل|شارك|send)[^\n.]{0,24}(مدرب|كوتش|coach)/ : /(ابعث|ابعت|ارسل|شارك|send)[^\n.]{0,24}(صاحب\s*(ال)?(نادي|جيم|صاله)|owner)/;
+    if (!ask.test(C)) fail.push(`a ${brief.invite} invite: the caption's one ask sends it to ${brief.invite === "coach" ? "his coach («ابعثها لمدرّبك»)" : "his gym's owner («ابعثها لصاحب ناديك»)"} (HARD_RULES §4d)`);
+  }
+  for (const re of [/(صار|صاروا|موجود|موجودين)\s*(هلا|هلأ|الحين|الان)?\s*(علي|ع)\s*(سبار|sparr)/i, /now on sparr/i]) { const m = norm(all).match(re); if (m) fail.push(`an invite announces that coaches or gyms are on Sparr («${m[0]}»): open on his week instead (HARD_RULES §4d)`); }
+}
 // Never a count of gyms or coaches, never a coach's price (FACTS.md).
 for (const re of [/[0-9٠-٩]+\s*(نادي|نوادي|جيم|مدرب|مدربين|كوتش)/, /(نادي|جيم)\s*شريك/, /partner gyms?/i, /[0-9٠-٩]+\s*(gyms|coaches)/i]) { const m = all.match(re); if (m) fail.push(`a count of gyms or coaches, or a partner gym («${m[0]}»): FACTS.md never says it`); }
 

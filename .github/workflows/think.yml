@@ -1,4 +1,5 @@
 name: think (read, analyse, plan)
+run-name: "${{ github.workflow }} · ${{ (inputs.skip_agents && 'numbers only') || 'tick' }}"
 # Every evening, an hour after the usual posting slot: pull Instagram, TikTok, YouTube and the app's own
 # numbers, rebuild the table, let the analyst write the post-mortems and the learnings, then let the
 # planner set the strategy, the campaign and the next 14 days.
@@ -13,7 +14,7 @@ on:
     inputs:
       skip_agents: { description: "Only pull numbers (no analyst, no planner)", type: boolean, default: false }
 concurrency: { group: repo-writer, cancel-in-progress: false }
-permissions: { contents: write, issues: write }
+permissions: { contents: write, issues: write, actions: write }
 jobs:
   think:
     # Nothing runs on a schedule until setup.sh has stored the keys and set ENGINE_READY.
@@ -23,6 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      # First, before anything: the clock, GitHub's cron and a hand start never run one slot twice.
+      - name: One run per slot
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash engine/once.sh think.yml
       - uses: ./.github/actions/state
         with: { token: "${{ secrets.STATE_TOKEN }}", repo: "${{ vars.STATE_REPO }}" }
       - uses: ./.github/actions/setup

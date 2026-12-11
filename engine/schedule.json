@@ -1,0 +1,10 @@
+{
+ "_how": "The one schedule. clock/ (a Cloudflare Worker, every 5 min) starts each workflow at these times; GitHub's own cron lines in the workflows are the fallback and must match (node engine/schedule.mjs check). Times are UTC; Amman is UTC+3 all year. grace_min: how long after its time a slot may still start. retries: how many failed runs in one slot the clock replaces before it waits for the next slot. engine/once.sh makes every start after the first in a slot cancel itself, so the clock, GitHub's cron and a hand start never run a slot twice.",
+ "workflows": {
+  "publish.yml": { "cron": "45 8-19 * * *", "grace_min": 50, "retries": 1 },
+  "produce.yml": { "cron": ["30 1 * * *", "30 6 * * *", "30 10 * * *", "30 15 * * *"], "grace_min": 120, "retries": 1 },
+  "story.yml": { "cron": "15 13 * * *", "grace_min": 240, "retries": 1 },
+  "think.yml": { "cron": "5 18 * * *", "grace_min": 180, "retries": 1 },
+  "doctor.yml": { "cron": "20 */2 * * *", "grace_min": 100, "retries": 0 }
+ }
+}

@@ -128,6 +128,8 @@ else {
     md += `\nFunnel, people who ${appLatest.funnel_cohort}:\n\n| step | people | of sign-ups % | of the step before % |\n|---|--:|--:|--:|\n`;
     for (const x of appLatest.funnel) md += `| ${x.step.replace(/_/g, " ")} | ${x.n} | ${f(x.of_signed_up_pct)} | ${x.of_previous_pct == null ? "" : f(x.of_previous_pct)} |\n`;
     if (appLatest.weakest_step) md += `\n**Weakest step: ${appLatest.weakest_step.from.replace(/_/g, " ")} to ${appLatest.weakest_step.to.replace(/_/g, " ")}** (${appLatest.weakest_step.kept_pct}% carry on, ${appLatest.weakest_step.lost} people lost). This is what a campaign is aimed at.\n`;
+    const cg = appLatest.coaches_and_gyms;
+    if (cg) md += `\nCoaches and gyms (never said; read after invite pieces, HARD_RULES §4d): ${cg.coaches_listed ?? "?"} coaches listed, ${cg.coaches_listed_7d ?? "?"} listed in the last 7 days (${cg.coaches_listed_prev_7d ?? "?"} the 7 before), ${cg.gym_applications_7d ?? "?"} gym applications in 7 days (${cg.gym_applications_30d ?? "?"} in 30), ${cg.gyms_active ?? "?"} gyms on the map.\n`;
     md += `\nSign-ups in 30 days by country: ${Object.entries(appLatest.signups_30d_by_country).map(([k, v]) => `${k} ${v}`).join(", ")}.\n`;
   }
   md += `\n## The app, day by day (30 days, Amman days)\n\n| day | reel posted | sign-ups | sessions posted | sessions held | joins | first-time hosts |\n|---|---|--:|--:|--:|--:|--:|\n`;
