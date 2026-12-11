@@ -26,6 +26,7 @@ jobs:
         with: { persist-credentials: false }
       # First, before anything: the clock, GitHub's cron and a hand start never run one slot twice.
       - name: One run per slot
+        id: once
         env: { GH_TOKEN: "${{ github.token }}" }
         run: bash engine/once.sh think.yml
       - uses: ./.github/actions/state
@@ -53,7 +54,7 @@ jobs:
         run: |
           if [ "$(jq -r .platforms.tiktok.enabled engine/config.json)" = "true" ] && [ -f data/secrets/tt_token.enc ]; then node engine/tt.mjs pull; else echo "tiktok: off or not connected"; fi
       - name: Keep the TikTok login
-        if: always()
+        if: always() && steps.once.outcome != 'cancelled'
         env: { PUSH_URL: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
         run: |
           bash engine/push.sh "tiktok: renewed login [skip ci]" data/secrets/tt_token.enc
@@ -86,7 +87,7 @@ jobs:
             node engine/queue.mjs check > work/plan_check.json 2>&1 || echo "ALERT: the plan still breaks a fixed limit after a repair run: $(jq -c .errors work/plan_check.json 2>/dev/null)" >> "data/insights/runs/$(date -u +%F).md"
           fi
       - name: Alerts for Musab
-        if: always()
+        if: always() && steps.once.outcome != 'cancelled'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           f=data/insights/runs/$(date -u +%F).md
@@ -96,7 +97,7 @@ jobs:
             gh issue create --title "Engine alert $(date -u +%F)" --label alert --body "$body" || gh issue create --title "Engine alert $(date -u +%F)" --body "$body" || true
           fi
       - name: Commit
-        if: always()
+        if: always() && steps.once.outcome != 'cancelled'
         env: { PUSH_URL: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" , STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
         run: |
           paths="data data/secrets/ig_token.enc"; [ -e data/secrets/tt_token.enc ] && paths="$paths data/secrets/tt_token.enc"

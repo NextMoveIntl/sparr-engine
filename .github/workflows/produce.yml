@@ -34,6 +34,7 @@ jobs:
         with: { persist-credentials: false }
       # First, before anything: the clock, GitHub's cron and a hand start never run one slot twice.
       - name: One run per slot
+        id: once
         env: { GH_TOKEN: "${{ github.token }}" }
         run: bash engine/once.sh produce.yml
       - uses: ./.github/actions/state

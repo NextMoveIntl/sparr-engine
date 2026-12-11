@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       # First, before anything: the clock, GitHub's cron and a hand start never run one slot twice.
       - name: One run per slot
+        id: once
         env: { GH_TOKEN: "${{ github.token }}" }
         run: bash engine/once.sh doctor.yml
       - uses: ./.github/actions/state

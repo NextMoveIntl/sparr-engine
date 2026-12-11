@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       # First, before anything: the clock, GitHub's cron and a hand start never run one slot twice.
       - name: One run per slot
+        id: once
         env: { GH_TOKEN: "${{ github.token }}" }
         run: bash engine/once.sh publish.yml
       - uses: ./.github/actions/state
@@ -147,7 +148,7 @@ jobs:
           node engine/tt.mjs draft data/queue/$ID --commit
       - name: Keep the TikTok login, the Story numbers and the cleanup record
         # TikTok replaces its login on every renewal: push the new sealed copy before anything else can fail.
-        if: always()
+        if: always() && steps.once.outcome != 'cancelled'
         env: { STATE_PUSH_URL: "https://x-access-token:${{ secrets.STATE_TOKEN }}@github.com/${{ vars.STATE_REPO }}" }
         run: |
           paths=""; for f in data/secrets/tt_token.enc data/stories data/plan/cleanup.json data/media; do [ -e "$f" ] && paths="$paths $f"; done
