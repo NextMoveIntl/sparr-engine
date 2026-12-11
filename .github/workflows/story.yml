@@ -7,7 +7,7 @@ run-name: "${{ github.workflow }} · ${{ (inputs.test && 'test') || 'tick' }}"
 # No agent runs here: the frame is made from numbers only (engine/tonight.mjs), checked by lint and qa.
 on:
   schedule:
-    - cron: "15 13 * * *" # 16:15 Amman (the laptop's SparrStoryTick starts it on time; GitHub runs it late)
+    - cron: "15 13 * * *" # 16:15 Amman (clock/ starts it on time; this line is the fallback)
   workflow_dispatch:
     inputs:
       test: { description: "Rehearsal: build and upload to Instagram, stop before publishing", type: boolean, default: false }

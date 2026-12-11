@@ -45,8 +45,24 @@ data/
   queue/     pieces built and waiting (ready, held)
   inbox/     drop things for the engine here (below)
 studio/      the Remotion project: every reel's code, the rig, SparrPost for carousels
-host/        the laptop's Windows tasks that start runs on time (GitHub's own schedule runs late)
+clock/       the Cloudflare Worker that starts every workflow on time (below)
 ```
+
+## When it runs
+
+`engine/schedule.json` is the one schedule. `clock/` is a Cloudflare Worker that fires every 5 minutes and,
+for each workflow whose slot is open, starts a run unless one is already queued, running or done. It acts
+as the GitHub App `sparr-engine-clock` (Actions: read & write, Variables: read, this repo only). GitHub's
+own cron lines in the workflows are the fallback; `ci.yml` refuses a push where they and the schedule
+disagree. Every scheduled run starts with `engine/once.sh`: the first tick run in a slot does the work and
+any later one cancels itself, so no start, duplicate or late, runs a slot twice. A failed run is replaced
+up to `retries` times. `ENGINE_READY` off stops the clock and the workflows together. Nothing depends on the
+laptop being awake.
+
+- Deploy the clock: `cd clock && npx wrangler deploy` (secrets `GH_APP_ID`, `GH_APP_KEY` as a PKCS#8 PEM).
+- Its logs: `cd clock && npx wrangler tail`.
+- New app key: GitHub ▸ NextMoveIntl ▸ Settings ▸ GitHub Apps ▸ sparr-engine-clock ▸ Generate a private key,
+  `openssl pkcs8 -topk8 -nocrypt -in key.pem | npx wrangler secret put GH_APP_KEY`, then delete the file.
 
 ## Talking to it
 
