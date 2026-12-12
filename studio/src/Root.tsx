@@ -47,6 +47,7 @@ import { SparrFastReel, SparrFastCover, DURATION as FAST_DURATION } from "./Spar
 import { SparrKickReel, SparrKickCover, DURATION as KICK_DURATION } from "./SparrKickReel";
 import { SparrLevelReel, SparrLevelCover, DURATION as LEVEL_DURATION } from "./SparrLevelReel";
 import { SparrHeavyReel, SparrHeavyCover, DURATION as HEAVY_DURATION } from "./SparrHeavyReel";
+import { SparrGuardReel, SparrGuardCover, DURATION as GUARD_DURATION } from "./SparrGuardReel";
 import { SparrFeintReel, SparrFeintCover, DURATION as FEINT_DURATION } from "./SparrFeintReel";
 import { SparrRopeReel, SparrRopeCover, DURATION as ROPE_DURATION } from "./SparrRopeReel";
 import { SparrNightReel, SparrNightCover, DURATION as NIGHT_DURATION } from "./SparrNightReel";
@@ -270,6 +271,8 @@ export const RemotionRoot: React.FC = () => (
     <Composition id="SparrLevelCover" component={SparrLevelCover} durationInFrames={1} fps={30} width={1080} height={1920} />
     <Composition id="SparrHeavyReel" component={SparrHeavyReel} durationInFrames={HEAVY_DURATION} fps={30} width={1080} height={1920} />
     <Composition id="SparrHeavyCover" component={SparrHeavyCover} durationInFrames={1} fps={30} width={1080} height={1920} />
+    <Composition id="SparrGuardReel" component={SparrGuardReel} durationInFrames={GUARD_DURATION} fps={30} width={1080} height={1920} />
+    <Composition id="SparrGuardCover" component={SparrGuardCover} durationInFrames={1} fps={30} width={1080} height={1920} />
     <Composition id="SparrFeintReel" component={SparrFeintReel} durationInFrames={FEINT_DURATION} fps={30} width={1080} height={1920} />
     <Composition id="SparrFeintCover" component={SparrFeintCover} durationInFrames={1} fps={30} width={1080} height={1920} />
     <Composition id="SparrRopeReel" component={SparrRopeReel} durationInFrames={ROPE_DURATION} fps={30} width={1080} height={1920} />
