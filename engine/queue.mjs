@@ -128,7 +128,7 @@ if (cmd === "next") {
   const dest = path.join(ROOT, "data/library", slug);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.renameSync(dir, dest);
-  W(path.join(dest, "meta.json"), { slug, kind: p.kind, made_by: "engine", posted: true, name: brief.premise?.slice(0, 60) ?? a, class: brief.class ?? null, shape: brief.shape ?? null, job: brief.job ?? null, model: brief.model?.slug ?? null, campaign: brief.campaign ?? null, target_seconds: brief.target_seconds ?? null, post_hour: p.post_hour ?? null, youtube: p.youtube_video ?? null, tiktok: p.tiktok_draft ?? null, duration_s: p.duration_s ?? null, composition: p.composition ?? null, voice: vo.voice ?? null, hook: brief.hook_onscreen ?? null, frame0_world: brief.frame0?.world ?? p.frame0_world ?? null, feature: brief.feature ?? null, trial: p.trial_posted ?? null, media_id: b, permalink: rest[0] ?? null, critic_score: fs.existsSync(path.join(dest, "critic.json")) ? J(path.join(dest, "critic.json")).score : null });
+  W(path.join(dest, "meta.json"), { slug, kind: p.kind, made_by: "engine", posted: true, name: brief.premise?.slice(0, 60) ?? a, class: brief.class ?? null, shape: brief.shape ?? null, job: brief.job ?? null, model: brief.model?.slug ?? null, campaign: brief.campaign ?? null, target_seconds: brief.target_seconds ?? null, post_hour: p.post_hour ?? null, youtube: p.youtube_video ?? null, tiktok: p.tiktok_draft ?? null, duration_s: p.duration_s ?? null, composition: p.composition ?? null, voice: vo.voice ?? null, hook: brief.hook_onscreen ?? null, frame0_world: brief.frame0?.world ?? p.frame0_world ?? null, feature: brief.feature ?? null, invite: brief.invite ?? null, speaks_to: brief.speaks_to ?? null, trial: p.trial_posted ?? null, media_id: b, permalink: rest[0] ?? null, critic_score: fs.existsSync(path.join(dest, "critic.json")) ? J(path.join(dest, "critic.json")).score : null });
   if (p.kind === "story") {
     const sf = path.join(ROOT, "data/stories", `${b}.json`), prev = fs.existsSync(sf) ? J(sf) : {};
     W(sf, { ...prev, id: b, story_ids: p.story_ids ?? [b], library: slug, format: brief.format ?? p.format ?? null, job: brief.job ?? p.job ?? null, posted_utc: prev.posted_utc ?? new Date().toISOString(), posted_amman: ammanNow.toISOString().slice(0, 16).replace("T", " ") });
@@ -208,6 +208,18 @@ if (cmd === "next") {
       for (const who of ["coach", "gym"]) if (!win.some((s) => s.invite === who)) err.push(`no ${who} invite for ${addDays(today, lo)} to ${addDays(today, hi)}; at least one a week (HARD_RULES §4d, Musab 2026-12-11)`);
       const reels = win.filter((s) => s.kind === "reel" && s.invite);
       if (reels.length > 1) err.push(`${reels.length} invite reels for ${addDays(today, lo)} to ${addDays(today, hi)} (${reels.map((s) => s.id).join(", ")}); at most one a week`);
+    }
+    // Musab, 2026-12-15 (HARD_RULES §4e): pieces that speak to the gym owner and the coach themselves.
+    for (const s of all14.filter((s) => s.status === "planned")) {
+      const to = s.speaks_to ?? "fighter";
+      if (!["fighter", "gym", "coach"].includes(to)) err.push(`${s.id}: speaks_to «${to}» is fighter, gym or coach`);
+      else if (to !== "fighter" && s.kind === "reel") err.push(`${s.id}: a reel never speaks to the ${to} (pitches to owners skipped 69 to 80%); a carousel, tile or Story set (HARD_RULES §4e)`);
+    }
+    for (const [lo, hi] of [[1, 7], [8, 14]]) {
+      const win = all14.filter((s) => s.date >= addDays(today, lo) && s.date <= addDays(today, hi));
+      for (const who of ["gym", "coach"]) if (!win.some((s) => s.speaks_to === who)) err.push(`nothing speaks to the ${who === "gym" ? "gym owner" : "coach"} for ${addDays(today, lo)} to ${addDays(today, hi)}; at least one a week (speaks_to ${who}, HARD_RULES §4e, Musab 2026-12-15)`);
+      const supply = win.filter((s) => (s.speaks_to && s.speaks_to !== "fighter") || s.invite);
+      if (supply.length > 4) err.push(`${supply.length} gym and coach pieces for ${addDays(today, lo)} to ${addDays(today, hi)} (${supply.map((s) => s.id).join(", ")}); at most four a week, so reach is not starved (HARD_RULES §4e)`);
     }
     // Recovery: the last two posted reels both missed the skip target at their latest reading.
     const tf = path.join(ROOT, "data/insights/table.json");

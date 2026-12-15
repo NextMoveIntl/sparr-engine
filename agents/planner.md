@@ -65,11 +65,12 @@ The next 14 days, one entry per slot.
     "frame0_world": "ring-overhead | gym-floor | pov | close-object | body-part | face-off | low-canvas | walked-down | ring-profile",
     "feature": "coaching | gyms-map | groups | null",
     "invite": "coach | gym | null (HARD_RULES §4d: sent by the fighter to his coach or his gym's owner)",
+    "speaks_to": "fighter | gym | coach (HARD_RULES §4e: gym and coach speak to the owner or the coach himself; never a reel)",
     "trial": false,
     "recovery": false,
     "campaign": null,
     "tile": "feed posts only: photo | screen | statement | proof | marker | steps",
-    "format": "stories only: this-or-that | question | feature-steps | reel-question | proof | community | invite",
+    "format": "stories only: this-or-that | question | feature-steps | reel-question | proof | community | invite | for-gyms | for-coaches",
     "why_this": "the rows of table.md and the line of LEARNINGS.md it rests on, with the numbers",
     "test": "the one thing this reel tests that we do not know yet, or null" }
  ]
@@ -116,6 +117,16 @@ Fixed, and checked by `node engine/queue.mjs check` after you finish (run it you
 - **At most one invite reel in seven days.** It is a `convert` reel with `feature` `coaching` (coach) or `gyms-map` (gym), so it also counts as a feature reel and follows their rotation. The hook is the fighter's own problem; the coach or the owner is who the send names.
 - **Never an announcement** ("coaches are on Sparr"). The premise names the moment in the coach's or owner's week the fighter recognises, and what changes for him. Real coaches and gyms are never featured or named.
 - Write in `why_this` which number you will read after it (listed coaches, coaches listed in 7 days, gym applications in 7 days in *The app now*), and read the last invite pieces against them in the notes.
+
+### Musab, 2026-12-15 (HARD_RULES §4e), checked by `queue.mjs check`
+
+*"i want the engine to post about the gyms, and the pts, and make them apply through the /apply or a direct dm to us, use it as sparr in other gyms, or for gyms to fill the empty hours … and about pts as well, that find a pt or if you are a pt find people … and how to … everything gotta be a fact and real."*
+
+- **Every seven days, at least one piece with `"speaks_to": "gym"` and one with `"speaks_to": "coach"`**, on top of §4d's invites. They are carousels, image tiles or Story sets (`format` `for-gyms` / `for-coaches`), never reels.
+- **At most four gym and coach pieces in seven days** (speaks_to gym or coach, or an invite), so reach is never starved.
+- **Rotate the angles** (all in the 2026-12-15 block of `FACTS.md`): for the owner, the empty hour offered as a class on the map, the fighter new to the area who cannot find him, how to get on the map (sparr.world/apply, or the DM); for the coach, the client who wants privates and cannot find him, the package that counts itself, his own page and QR, how to switch his account; for the fighter (feature reels and Stories), train at another gym and book a class there, find a coach by reviews from people who trained with him. A how-to piece walks the real steps on the real screens. Never the same angle twice running for the same audience.
+- Pictures: the real screens `theme/screens/gym.jpg`, `coaches.jpg`, `coach.jpg`, the map, and the house's 3D gym; never a real gym's or coach's photo.
+- `why_this` names what you will read after it: gym applications in 7 days, listed coaches, coaches listed in 7 days. Read the last ones in the notes. DMs cannot be read; say so rather than guess.
 
 ## 4. Real life
 

@@ -46,7 +46,24 @@ for (const p of UP) if (N.includes(norm(p))) fail.push(`overclaims: «${p}»`);
     const L = norm(line);
     if (FREEW.some((f) => L.includes(norm(f))) && GYMW.some((g) => L.includes(norm(g)))) fail.push(`says something about gyms or coaches being free («${line.trim().slice(0, 60)}»): Musab 2026-12-07, never mention it`);
   }
-  if (/sparr\.world\/apply|\/apply\b/i.test(all)) fail.push("points gyms at /apply: gym onboarding is not promoted (Musab 2026-12-07)");
+}
+// Musab, 2026-12-15 (HARD_RULES §4e): pieces that speak to the gym owner or the coach himself.
+{
+  const to = brief.speaks_to ?? "fighter";
+  const isReel = !!script || /reel/.test(path.basename(path.resolve(dir)));
+  if (!["fighter", "gym", "coach"].includes(to)) fail.push(`brief.speaks_to «${to}» is fighter, gym or coach`);
+  if (to !== "fighter" && isReel) fail.push(`a reel speaks to the ${to === "gym" ? "gym owner" : "coach"}: pitches to owners skipped 69 to 80% as reels; make it a carousel, tile or Story set, or a fighter's-problem reel with the ${to} as the send (HARD_RULES §4e)`);
+  // /apply only as sparr.world/apply, exactly, and only to a gym.
+  for (const m of all.matchAll(/(?:sparr\.world)?\/apply[^\s،.)]*/gi)) {
+    if (!/^sparr\.world\/apply$/i.test(m[0])) fail.push(`«${m[0]}»: the address is written exactly sparr.world/apply, no path or plan after it (HARD_RULES §4e)`);
+    if (to !== "gym") fail.push(`sparr.world/apply on a piece that speaks to the ${to}: it is only for gym owners (speaks_to gym)`);
+  }
+  if (caption && to === "gym" && !/sparr\.world\/apply|@sparr\.world|ابعتلنا|ابعثلنا|راسلنا/i.test(caption)) fail.push("a gym piece: the caption's one ask is sparr.world/apply or the DM («ابعتلنا رسالة على @sparr.world»)");
+  if (caption && to === "coach" && !/حوّ?ل حسابك|حول حسابك|@sparr\.world|ابعتلنا|ابعثلنا|راسلنا|switch/i.test(norm(caption) + caption)) fail.push("a coach piece: the caption's one ask is the switch («نزّل Sparr وحوّل حسابك لحساب مدرّب») or the DM");
+  // A result is never promised, and Sparr is never a gym management system (Musab 2026-12-14).
+  const PROMISE = ["رح نعبي", "بنعبي", "نعبيلك", "نضمن", "مضمون", "زباين اكثر", "زبائن اكثر", "عملاء اكثر", "دخل اضافي", "مصاري اكثر", "فلوس اكثر", "اربح", "رح تربح", "بتربح", "عموله", "نسبه من", "commission", "more clients", "more money", "guaranteed", "fill your", "earn "];
+  const GMS = ["اداره الاعضاء", "اداره النادي", "نظام اداره", "اشتراكات الاعضاء", "front desk", "membership system", "gym management"];
+  for (const p of [...PROMISE, ...GMS]) if (to !== "fighter" || brief.invite) { if (N.includes(norm(p))) fail.push(`a gym or coach piece says «${p}»: a promised result, money or gym management is never said (HARD_RULES §4e, FACTS 2026-12-15)`); }
 }
 
 // 2. People. Musab, 2026-11-29: "never mention amateurs, at all, only pros". The scene is small and he

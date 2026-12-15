@@ -36,6 +36,7 @@ You are headless: nobody answers questions. The slot you are writing is in `## T
  "frame0": { "world": "copied from the slot's frame0_world, never changed", "picture": "one sentence: what is on screen in the first second, and how the hook's words are shown by it" },
  "feature": "copied from the slot: coaching | gyms-map | groups | null. A feature reel follows «A feature reel» in SCRIPT_VOICE.md",
  "invite": "copied from the slot: coach | gym | null. An invite follows HARD_RULES.md §4d: it talks to the fighter, the caption's one ask sends it to his coach («ابعثها لمدرّبك») or his gym's owner («ابعثها لصاحب ناديك»), and it says only what FACTS.md allows a coach or a gym to be told",
+ "speaks_to": "copied from the slot: fighter | gym | coach. A gym or coach piece follows HARD_RULES.md §4e: his week first, then what changes on the real screen (theme/screens/gym.jpg, coaches.jpg, coach.jpg), then one ask (gym: «قدّم على sparr.world/apply، أو ابعتلنا رسالة»; coach: «نزّل Sparr وحوّل حسابك لحساب مدرّب»); only the 2026-12-15 block of FACTS.md; never a result promised, a price or money",
  "new_thing": "from the slot: what this reel shows that the account has not",
  "points": ["mistake then fix", "..."],
  "turn": "the line that flips the reading, and roughly when",
