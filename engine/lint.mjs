@@ -299,6 +299,13 @@ if (tilesSpec) {
   const n = (tilesSpec.tiles ?? []).filter((t) => t.layout === "photo" || t.layout === "question").reduce((m, t) => Math.max(m, (t.pins ?? []).length), 0);
   if (n > 5) fail.push(`${n} pins on one tile: at most five (theme)`);
 }
+// Musab's waiver (2026-12-19): post.json `waived` = [{ rule, by, on, why }]. A fail whose text contains
+// `rule` becomes a warning for this one piece only. Only Musab waives; the record says who and why.
+{
+  const pj = read("post.json") ? JSON.parse(read("post.json")) : {};
+  const wv = (pj.waived ?? []).filter((w) => w && w.rule && /musab/i.test(w.by ?? ""));
+  out.fail = out.fail.filter((f) => { const w = wv.find((x) => f.includes(x.rule)); if (w) out.warn.push(`waived by ${w.by} ${w.on ?? ""}: ${f}`); return !w; });
+}
 fs.writeFileSync(path.join(dir, "lint.json"), JSON.stringify(out, null, 1) + "\n");
 console.log(JSON.stringify(out, null, 1));
 process.exit(out.fail.length ? 1 : out.hold.length ? 4 : 0);
