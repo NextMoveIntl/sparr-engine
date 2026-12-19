@@ -374,7 +374,7 @@ fs.writeFileSync(logPath, [...prior, logLine].map((l) => JSON.stringify(l)).join
 
 // The page the analyst and the planner read.
 const pct = (v) => `${Math.round(v * 100)}%`;
-let md = `# Patterns: what posts best, per platform\n\nGenerated ${report.generated} by \`engine/patterns.mjs\`. Numbers only; never edit. How to read it: \`x\` is the level's effect on the platform's number against the average of the levels seen, with its 80% range; \`P(best)\` is how often that level came out best across ${PC.samples} plausible worlds drawn from the evidence. A level with n under ${PC.unproven_n} is barely known: a high P(best) there means "worth trying", not "proven". Recent reels weigh more (half-life ${PC.half_life_days} days).\n\n`;
+let md = `# Patterns: what posts best, per platform\n\nGenerated ${report.generated} by \`engine/patterns.mjs\`. Numbers only; never edit. How to read it: \`x\` is the level's effect on the platform's number against the average of the levels seen, with its 80% range; \`P(best)\` is how often that level came out best across ${PC.samples} plausible worlds drawn from the evidence. A level with n under ${PC.unproven_n} is barely known: a high P(best) there means "worth trying", not "proven". Recent reels weigh more; how much, and how hard a level is pulled toward "no effect", is re-chosen every evening per platform by the backtest (shown under each platform).\n\n`;
 md += `## Cadence\n\nReels a week, judged on Instagram reach plus TikTok and YouTube views in the week:\n\n| reels a week | P(best) | ${Object.keys(models).map((n) => `${n} a week`).join(" | ")} |\n|--:|--:|${Object.keys(models).map(() => "--:").join("|")}|\n`;
 for (const k of PC.cadence_options) md += `| ${k} | ${pct(report.cadence.p_best[k])} | ${Object.keys(models).map((n) => report.platforms[n].cadence[k].week.toLocaleString("en")).join(" | ")} |\n`;
 md += `\n**Pick: ${report.cadence.pick} reels a week** (the plan may hold ${report.cadence.allowed.join(" to ")}).\n\n`;
@@ -383,6 +383,7 @@ for (const [name, R] of Object.entries(report.platforms)) {
   if (!R.dims) { md += `${R.note} (n=${R.n}).\n\n`; continue; }
   md += `${R.metric}, n=${R.n} (${R.measured} measured, the rest projected from the account's growth curve). A typical recent reel: ${R.typical.toLocaleString("en")}. Two reels with the same pattern still differ by about ×${R.noise_factor} (the noise).\n\n`;
   const bt = R.backtest;
+  md += `Tuned tonight: prior width ${R.tuned.tau}, memory half-life ${R.tuned.half_life_days} days.\n\n`;
   md += bt.model_off_by ? `Backtest, last ${bt.n} reels each predicted from the ones before it only: the model is off by ×${bt.model_off_by} on average, the median of the last seven reels by ×${bt.naive_off_by}. ${bt.beats_naive ? "The model beats the naive guess." : "**The model does not beat the naive guess yet: treat its picks as tests, not knowledge.**"}\n\n` : `Backtest: ${bt.note}.\n\n`;
   for (const d of CHOOSABLE) {
     md += `| ${d} | n | x | 80% | P(best) |\n|---|--:|--:|---|--:|\n`;
