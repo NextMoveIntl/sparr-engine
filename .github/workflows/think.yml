@@ -69,6 +69,9 @@ jobs:
         run: node engine/app.mjs pull
       - name: Table
         run: node engine/table.mjs
+      # What posts best on each platform, refitted on tonight's numbers, and the draws the planner follows.
+      - name: Patterns
+        run: node engine/patterns.mjs > /dev/null && echo "patterns: $(jq -c '{cadence: .cadence.pick, draws: (.draws | length)}' data/insights/patterns.json)"
       - name: Analyst
         if: steps.sw.outputs.on == 'true' && inputs.skip_agents != true
         env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", ENGINE_MODEL: "${{ vars.ENGINE_MODEL }}" }

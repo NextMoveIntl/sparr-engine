@@ -137,6 +137,19 @@ jobs:
         env: { ENGINE_KEY: "${{ secrets.ENGINE_KEY }}", ID: "${{ steps.due.outputs.id }}" }
         run: |
           if [ "$(jq -r .platforms.youtube.enabled engine/config.json)" != "true" ] || [ ! -f data/secrets/yt_token.enc ]; then echo "youtube: off or not connected"; exit 0; fi
+          # YouTube learns its own hour (Musab 2026-12-19, engine/patterns.mjs): one Thompson pick from the
+          # YouTube model. The Short is scheduled at that hour today, or tomorrow when it has passed, so the
+          # hour varies and the numbers can say which one works there. A hand-set publishAt wins.
+          if [ "$MODE" = "commit" ] && [ "$(jq -r '.youtube.publishAt // empty' data/queue/$ID/post.json)" = "" ]; then
+            h=$(node engine/patterns.mjs pick youtube hour 2>/dev/null | jq -r '.hour // empty' || true)
+            if [ -n "$h" ]; then
+              at=$(TZ=Asia/Amman date -d "today $h:00" +%s)
+              [ $at -lt $(( $(date +%s) + 1200 )) ] && at=$(( at + 86400 ))
+              iso=$(date -u -d "@$at" +%FT%TZ)
+              echo "youtube: the model's pick is $h:00 Amman, scheduled for $iso"
+              jq --arg t "$iso" '.youtube = ((.youtube // {}) + {publishAt: $t})' data/queue/$ID/post.json > p.tmp && mv p.tmp data/queue/$ID/post.json
+            fi
+          fi
           node engine/yt.mjs upload data/queue/$ID --$MODE
       - name: TikTok (draft to the inbox)
         id: tt
@@ -159,7 +172,8 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}", ID: "${{ steps.due.outputs.id }}" }
         run: |
           for n in $(gh issue list --label tiktok --state open --json number -q '.[].number'); do gh issue close "$n" >/dev/null || true; done
-          { echo "The reel **$ID** is in the TikTok inbox of @sparrapp. Open TikTok, tap the notification, paste this caption, post."; echo; echo '```'; cat "data/queue/$ID/caption.txt"; echo '```'; echo; echo "Instagram: ${{ steps.pub.outputs.permalink }}"; [ -n "${{ steps.yt.outputs.youtube_url }}" ] && echo "YouTube: ${{ steps.yt.outputs.youtube_url }}"; } > tt_issue.md
+          tth=$(node engine/patterns.mjs pick tiktok hour 2>/dev/null | jq -r '.hour // empty' || true)
+          { echo "The reel **$ID** is in the TikTok inbox of @sparrapp. Open TikTok, tap the notification, paste this caption, post."; [ -n "$tth" ] && echo "Post it at **$tth:00 Amman** (the TikTok model's pick: it learns which hour works there, so the hour moves on purpose)."; echo; echo '```'; cat "data/queue/$ID/caption.txt"; echo '```'; echo; echo "Instagram: ${{ steps.pub.outputs.permalink }}"; [ -n "${{ steps.yt.outputs.youtube_url }}" ] && echo "YouTube: ${{ steps.yt.outputs.youtube_url }}"; } > tt_issue.md
           gh issue create --title "TikTok draft: $ID" --label tiktok --body-file tt_issue.md || gh issue create --title "TikTok draft: $ID" --body-file tt_issue.md
           rm -f tt_issue.md
       - name: File it

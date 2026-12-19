@@ -15,7 +15,7 @@
  "cadence": {
   "reels_per_week": 7,
   "reels_per_week_range": [
-   6,
+   3,
    7
   ],
   "carousels_per_week": 3,
@@ -31,7 +31,8 @@
   "max_reels_per_day": 1,
   "feed_posts_per_week_min": 3,
   "theme_from": "2026-12-09",
-  "_note_2026_12_07": "Musab, 2026-12-07: \"daily reels, and more stories and content ... we gotta make the account more active, we are barely posting\". A reel every day (reach), three or more theme feed posts a week on top (SOCIAL_THEME.md), and Stories every day (STORIES.md), which sit outside the feed limits."
+  "_note_2026_12_07": "Musab, 2026-12-07: \"daily reels, and more stories and content ... we gotta make the account more active, we are barely posting\". A reel every day (reach), three or more theme feed posts a week on top (SOCIAL_THEME.md), and Stories every day (STORIES.md), which sit outside the feed limits.",
+  "_note_2026_12_19": "Musab, 2026-12-19: \"daily reels are doing bad … make the engine find the best pattern to post and adapt to it and post based on it, for every platform … keep improving day by day.\" The number of reels a week is no longer fixed at a reel a day: engine/patterns.mjs picks it every evening from the numbers (data/insights/patterns.md, Cadence) and engine/queue.mjs check holds the plan within one of its pick. The range here is only the outer limit. Feed posts and Stories still fill the days without a reel (max_gap_days)."
  },
  "targets_24h": {
   "skip_max_pct": 40,
@@ -148,5 +149,34 @@
   "breaker_fails": 3,
   "breaker_cooldown_hours": 6,
   "_note": "engine/doctor.mjs and the publish breaker (2026-12-10). A slot building longer than lease_hours was left by a killed run and is planned again (rejected after two tries). A ready feed piece more than max_late_days late becomes a reserve, so an outage never ends in a burst of catch-up posts. No feed post for stall_hours opens one 'stalled' issue that closes itself. breaker_fails Instagram failures in a row stop publishing for breaker_cooldown_hours."
+ },
+ "patterns": {
+  "half_life_days": 30,
+  "tau": 0.4,
+  "window_days": 150,
+  "samples": 4000,
+  "draws": 14,
+  "explore_max_per_7": 2,
+  "unproven_n": 3,
+  "cadence_options": [
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "reel_cost_share": 0.35,
+  "tune_tau": [
+   0.25,
+   0.4,
+   0.6
+  ],
+  "tune_half_life": [
+   14,
+   30,
+   60
+  ],
+  "max_deviation_share": 0.3,
+  "_note": "engine/patterns.mjs (Musab, 2026-12-19). A Bayesian model per platform (Instagram reach at 48 h, TikTok and YouTube views at 72 h) on hook shape, frame-0 world, length, hour and days since the last reel, controlled for job, maker, trial, language, weekday, time and the account's momentum. Prior width (tau) and memory (half-life) are re-chosen every evening per platform by a walk-forward backtest over tune_tau x tune_half_life; tau and half_life_days are only the starting point. Decisions are Thompson draws: the planner follows them (queue.mjs check), deviating on at most max_deviation_share of reels and only for a fixed rule. reel_cost_share: a reel must add at least this share of a typical reel's views across the platforms to be worth posting; it is what stops the cadence pick from always being the most reels allowed."
  }
 }

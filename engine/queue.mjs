@@ -274,6 +274,36 @@ if (cmd === "next") {
     }
     for (const s of ahead.filter((s) => (s.kind === "carousel" || s.kind === "image") && s.status === "planned" && s.date >= (c.theme_from ?? "2026-12-09"))) if (!["photo", "screen", "statement", "proof", "marker", "steps"].includes(s.tile)) err.push(`${s.id}: a feed post from ${c.theme_from ?? "2026-12-09"} names its theme tile type in "tile" (photo, screen, statement, proof, marker, steps): SOCIAL_THEME.md §4`);
   }
+  // Musab, 2026-12-19: "make the engine find the best pattern to post and adapt to it and post based on it,
+  // for every platform". engine/patterns.mjs fits what posts best every evening and writes Thompson draws;
+  // every planned reel follows its draw, and the number of reels sits inside the cadence it picked.
+  {
+    const pj = path.join(ROOT, "data/insights/patterns.json"), dj = path.join(ROOT, "data/plan/draws.json");
+    const pat = fs.existsSync(pj) ? J(pj) : null;
+    if (pat?.cadence && Date.parse(today) - Date.parse(pat.today) <= 3 * 864e5) {
+      const [lo, hi] = pat.cadence.allowed;
+      for (const [a, b] of [[1, 7], [8, 14]]) { const n = ahead.filter((s) => s.kind === "reel" && s.date >= addDays(today, a) && s.date <= addDays(today, b)).length; if (n < lo || n > hi) err.push(`${n} reels planned for ${addDays(today, a)} to ${addDays(today, b)}; the pattern engine picked ${pat.cadence.pick} a week, so ${lo} to ${hi} (data/insights/patterns.md, Cadence)`); }
+      const byId = Object.fromEntries(Object.values(fs.existsSync(dj) ? J(dj).runs ?? {} : {}).flat().map((d) => [d.id, d]));
+      const used = new Set();
+      let n = 0, dev = 0;
+      for (const s of ahead.filter((s) => s.kind === "reel" && s.status === "planned" && !s.recovery && !s.vo_provided)) {
+        n++;
+        const d = byId[s.draw];
+        if (!d) { err.push(`${s.id}: no «draw». Take the next unused draw in data/insights/patterns.md (Draws for the next reels), write its id in "draw" and follow it`); continue; }
+        if (used.has(s.draw)) err.push(`${s.id}: draw ${s.draw} is already used by another slot`);
+        used.add(s.draw);
+        const miss = [];
+        if (+s.post_hour !== d.post_hour) miss.push(`post_hour ${s.post_hour}, draw ${d.post_hour}`);
+        if (s.frame0_world !== d.frame0_world) miss.push(`frame0_world ${s.frame0_world}, draw ${d.frame0_world}`);
+        if (s.job === "reach" && s.shape !== d.shape) miss.push(`shape ${s.shape}, draw ${d.shape}`);
+        if (s.job === "reach" && Math.abs((s.target_seconds ?? 0) - d.target_seconds) > 10) miss.push(`target_seconds ${s.target_seconds}, draw ${d.target_seconds}`);
+        if (miss.length) dev++;
+        if (miss.length && String(s.pattern_deviation ?? "").length < 20) err.push(`${s.id}: does not follow draw ${s.draw} (${miss.join("; ")}). Follow it, or write in "pattern_deviation" which fixed rule forces the change`);
+      }
+      const maxDev = cfg.patterns?.max_deviation_share ?? 0.3;
+      if (n >= 3 && dev / n > maxDev) err.push(`${dev} of ${n} planned reels deviate from their draws; at most ${Math.round(maxDev * 100)}% may. The draws are the decision; deviation is for a fixed rule only`);
+    }
+  }
   const sf = path.join(ROOT, "data/plan/strategy.json");
   if (!fs.existsSync(sf)) err.push("data/plan/strategy.json is missing");
   else { const st = J(sf); for (const k of ["reels_per_week", "mix", "lengths", "hours", "platforms"]) if (!st[k]?.decision || !st[k]?.evidence) err.push(`strategy.json: «${k}» needs a decision and its evidence`); }
