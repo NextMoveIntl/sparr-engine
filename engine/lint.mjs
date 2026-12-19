@@ -144,8 +144,13 @@ if (script) {
   const firstSparr = w.findIndex((x) => /sparr/i.test(x) || /^(ب|ع|ل|و)?سبار[.،؟!]?$/.test(norm(x)));
   const at = firstSparr === -1 ? null : firstSparr / w.length;
   const job = brief.job ?? (brief.class === "P" ? "convert" : "reach");
-  if (!["reach", "convert", "activate"].includes(job)) fail.push(`brief.job is «${job}»; it is reach, convert or activate`);
-  if (job === "reach") {
+  if (!["reach", "convert", "activate", "identity"].includes(job)) fail.push(`brief.job is «${job}»; it is reach, convert, activate or identity`);
+  if (job === "identity") {
+    // DOCTRINE §4: the belief film. Sparr is the wordmark at the end and nothing before it.
+    if (at != null && at < 0.8) fail.push(`an identity film names Sparr at ${Math.round(100 * at)}%; Sparr is the last line and the wordmark (DOCTRINE §4)`);
+    if (!brief.creed_line) fail.push("an identity film carries brief.creed_line, one of the five lines of DOCTRINE §1");
+    if (!Array.isArray(brief.mechanisms) || !brief.mechanisms.length) fail.push("an identity film names the mechanisms it uses in brief.mechanisms (DOCTRINE §3)");
+  } else if (job === "reach") {
     // Measured: every reel that named Sparr early stayed under 1,500 reach.
     if (at != null && at < 0.55) fail.push(`a reach reel names Sparr at ${Math.round(100 * at)}% of the script; it enters once, late (after 55%)`);
     if (at == null) warn.push("Sparr is never named in the script");
@@ -189,7 +194,8 @@ if (script) {
 //     the render it fails; once a reel.mp4 exists it only warns, so a finished reel is never held at publish.
 if (brief.type === "reel" && brief.frame0) {
   const WORLDS = ["ring-overhead", "gym-floor", "pov", "close-object", "body-part", "face-off", "low-canvas", "walked-down", "ring-profile"];
-  const rendered = fs.existsSync(path.join(dir, "reel.mp4"));
+  // At publish the queue holds post.json, not reel.mp4 (media lives in releases): "ready" means built.
+  const rendered = fs.existsSync(path.join(dir, "reel.mp4")) || (() => { try { return ["ready", "posting"].includes(J(path.join(dir, "post.json")).status); } catch { return false; } })();
   const bad = (m) => (rendered ? warn : fail).push(m);
   const world = brief.frame0.world, me = String(brief.id ?? path.basename(dir)), myDate = me.slice(0, 10);
   if (!WORLDS.includes(world)) bad(`brief.frame0.world «${world}» is not one of ${WORLDS.join(", ")}`);
@@ -205,6 +211,35 @@ if (brief.type === "reel" && brief.frame0) {
   }
   if (!brief.frame0.picture || String(brief.frame0.picture).length < 20) bad("brief.frame0.picture must say what is on screen in the first second");
 }
+// 4b2. 2026-12-19: the hook rotates too. After «A or B» passed the skip target, the planner made it every
+//      hook: 7 of the 8 reels from 12-11 to 12-18 opened «X… ولا Y؟», skip crept from 37% to 45% and reach
+//      fell from 22,617 to 3,726, the frame-0 fatigue of 12-07 again, in words. An «A or B» hook may open a
+//      reel only if at most one of the three reels before it did.
+if (brief.type === "reel" && !ownTake) {
+  const isAB = (h) => { const x = norm(h ?? ""); return /\sولا\s/.test(" " + x + " ") && /[؟?]/.test(h ?? ""); };
+  const mine = brief.hook_onscreen ?? (script ? script.split(/\r?\n/).find((l) => l.trim()) : "");
+  if (isAB(mine)) {
+    const tryJ = (p) => { try { return J(p); } catch { return null; } };
+    const me = String(brief.id ?? path.basename(dir)), myDate = me.slice(0, 10);
+    const rows = [], L = path.join(ROOT, "data/library"), Qd = path.join(ROOT, "data/queue");
+    for (const d of fs.existsSync(L) ? fs.readdirSync(L) : []) { const m = tryJ(path.join(L, d, "meta.json")); if (m?.posted === true && /reel/.test(m.kind ?? d)) rows.push({ id: d, date: d.slice(0, 10), hook: tryJ(path.join(L, d, "brief.json"))?.hook_onscreen ?? hookOf(d) }); }
+    for (const d of fs.existsSync(Qd) ? fs.readdirSync(Qd) : []) { const p = tryJ(path.join(Qd, d, "post.json")); if (p?.kind === "reel" && !["rejected", "held"].includes(p.status) && d !== me && !rows.some((r) => r.id.slice(0, 10) === d.slice(0, 10) && r.id.endsWith(d.slice(16)))) rows.push({ id: d, date: p.date ?? d.slice(0, 10), hook: tryJ(path.join(Qd, d, "brief.json"))?.hook_onscreen }); }
+    const last3 = rows.filter((r) => r.date < myDate && r.hook).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 3);
+    const ab = last3.filter((r) => isAB(r.hook));
+    const built = fs.existsSync(path.join(dir, "reel.mp4")) || (tryJ(path.join(dir, "post.json"))?.status === "ready");
+    if (ab.length >= 2) (built ? warn : fail).push(`the hook «${mine}» is «A or B» and so were ${ab.map((r) => r.id).join(", ")}: at most one in four reels opens that way; open on his situation, a mistake, or the opponent (HARD_RULES §4b)`);
+  }
+}
+// 2026-12-19 (HARD_RULES §7): a gym's class is a visit, never its schedule.
+for (const re of [/جدول/, /برنامج\s*(ال)?(نادي|جيم)/, /(حصص|كلاسات)(ه|ها|هم)?\s*(هالاسبوع|هاد\s*الاسبوع|بالاسبوع|الاسبوع)/, /\b(schedule|timetable)\b/i]) { const m = norm(all).match(re); if (m) fail.push(`a gym's schedule («${m[0]}»): gyms keep no schedule on Sparr, a class is one visit. Say the pain it solves (HARD_RULES §7)`); }
+// 2026-12-19 (HARD_RULES §6): nothing tied between two fighters.
+{
+  const planText = [JSON.stringify(brief), fs.existsSync(path.join(dir, "README.md")) ? fs.readFileSync(path.join(dir, "README.md"), "utf8") : ""].join("\n");
+  const rendered = fs.existsSync(path.join(dir, "reel.mp4"));
+  for (const re of [/\b(tether(ed)?|leash|tied together)\b/i, /\brope (tied|tying|joining|linking|connecting|stretched) (between )?(the )?(two|both|him|them|fighters|men|bodies)\b/i, /حبل\s*بين\s*(ال)?(لاعبين|اثنين|فايترز|شباب)/, /مربوطين/]) { const m = planText.match(re); if (m) (rendered ? warn : fail).push(`the plan ties two fighters together («${m[0]}»): nothing connects two bodies on screen (HARD_RULES §6)`); }
+}
+// 2026-12-19 (DOCTRINE §2): cool without ego. Never these labels for the viewer.
+for (const re of [/(انت|إنت|انتا)\s*(وحش|اسطوره|ملك|الفا)/, /\balpha\b/i, /(الناس|معظم الناس|اغلب الناس)\s*(ضعاف|خوافين|كسالى|soft)/]) { const m = norm(all).match(re); if (m) fail.push(`an ego label or a sneer («${m[0]}»): praise the act, never the man's rank (DOCTRINE §2)`); }
 if (brief.feature != null && brief.feature !== "") {
   if (!["coaching", "gyms-map", "groups"].includes(brief.feature)) fail.push(`brief.feature «${brief.feature}» is not coaching, gyms-map or groups`);
   if ((brief.job ?? "") !== "convert") fail.push("a feature reel has job convert: the fighter's problem first, the feature as the answer");

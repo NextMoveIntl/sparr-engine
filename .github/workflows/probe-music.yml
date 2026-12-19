@@ -1,0 +1,16 @@
+name: probe (music access)
+# Manual. One 3-second Eleven Music call with the paid key: says whether identity films can have a
+# score (DOCTRINE §4). Prints yes or no and the HTTP status, never the key or the audio.
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Eleven Music
+        env: { ELEVENLABS_API_KEYS: "${{ secrets.ELEVENLABS_API_KEYS }}" }
+        run: node engine/music.mjs probe | tee -a $GITHUB_STEP_SUMMARY

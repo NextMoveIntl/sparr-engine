@@ -139,6 +139,16 @@ jobs:
             node engine/voice.mjs say work/$ID/script.txt work/$ID
             if [ "$(jq -r '.fallback // false' work/$ID/vo.json)" = "true" ]; then echo "::warning::$ID was voiced with the free fallback voice: $(jq -r '.fallback_reason | join(" / ")' work/$ID/vo.json)"; fi
           fi
+      - name: Score (identity films, DOCTRINE §4; Eleven Music, instrumental)
+        if: steps.next.outputs.kind == 'reel' && steps.script.outputs.verdict == 'pass'
+        continue-on-error: true
+        env: { ELEVENLABS_API_KEYS: "${{ secrets.ELEVENLABS_API_KEYS }}", ID: "${{ steps.next.outputs.id }}" }
+        run: |
+          if jq -e '.music.prompt // empty' work/$ID/brief.json >/dev/null 2>&1 && [ ! -f work/$ID/music.mp3 ]; then
+            node engine/music.mjs compose work/$ID
+          else
+            echo "no score asked for"
+          fi
       - name: Keep the paid voice
         if: steps.next.outputs.kind == 'reel' && steps.paid.outputs.reused != 'true' && steps.script.outputs.verdict == 'pass'
         continue-on-error: true

@@ -6,7 +6,7 @@ You are headless. The piece is in `## This run`. You do not edit the piece. You 
 
 ## Read first
 
-1. `standards/HARD_RULES.md`.
+1. `standards/HARD_RULES.md`, then `standards/DOCTRINE.md` (the creed, the never-said list, the real pains, the empty map).
 2. `standards/GOAL.md` (what this piece's `job` is judged on). For a reel: `standards/REEL_STANDARD.md`, `standards/SCRIPT_VOICE.md`. For a post: `standards/POST_STANDARD.md` and the images in `standards/reference/grid/`.
 3. `standards/CONTENT_RULES.md` (the six-question test).
 4. The piece: `brief.json`, `script.txt`, `caption.txt`, `README.md`, `lint.json`, `qa.json`, `vo.json`.
@@ -47,6 +47,8 @@ Hard gates. Any 0 here means `"verdict": "reject"` regardless of the total:
 - G3 No invented noun; no formal Arabic; nothing a fighter would not say.
 - G4 No visible error in the picture: clipping bodies, hidden man, cut head, broken Arabic shaping, type over a face, a missing texture, a black or empty frame, a real user's photo or name on an app screen.
 - G5 `lint.json` has no `fail`; `qa.json` passes.
+- G7 **Nothing reads as something else** (HARD_RULES §6, Musab 2026-12-19). Go through every still at 405 px and frame 0 at 200 px looking only for this: a fighter without trunks (the bare mannequin pelvis), a rope, cord, band or line from one body to another, a glow, flash, chip or arrow at the groin, a head at a chest or lower, one man behind another, a shape upright at a man's hips. One frame is a 0 and a reject until it is changed. When unsure, it is a 0.
+- G8 **A real pain, never a schedule** (HARD_RULES §7). The piece opens on something the fighter lives (DOCTRINE §5), and nothing on screen, in the voice or the caption presents a gym's schedule or its week. A pain that could be cut without the piece losing its point is a 0.
 
 Craft, for a reel:
 
@@ -63,6 +65,7 @@ Craft, for a reel:
 - C9 The send line names a kind of person; the last shot answers frame 0. An invite (`brief.invite`) sends it to the coach or the gym's owner, says what changes in his week in `FACTS.md` words, and is never an announcement that coaches or gyms are on Sparr: an announcement scores 0. A piece with `brief.speaks_to` gym or coach (HARD_RULES §4e) opens on a moment of the owner's or the coach's week he would recognise, shows only what the real screens show, says only the 2026-12-15 block of FACTS.md, and ends on one ask; a promised result (a full class, more clients, money) scores 0.
 - C10 Sound: the voice is clear over the bed everywhere (listen by measuring: `ffmpeg -i reel.mp4 -af ebur128 -f null -` and spot-check loud SFX times against spoken words in `aligned.json`).
 - C11 The caption follows the standard and is worth saving on its own.
+- C15 For `job: identity` (DOCTRINE §4): the creed line is said in its words and lands at the end in silence; the film praises the act, never the man's rank (§2); one peak, and the drop lands on a cut with no voice over it; Sparr only at the end; light is low-key with one source. A film that could carry any brand's logo at the end scores 0.
 - C12 Level: side by side with the reference stills, would a follower notice a different hand made this?
 
 Craft, for a post: cover reads at 200 px; one thing per slide; plain spoken Arabic; line spacing as the references; sits in the grid row; caption standard; the list is worth saving.

@@ -11,7 +11,8 @@ You are headless on a Linux runner with no GPU. Nobody answers questions; nobody
 ## Read first
 
 1. `standards/REEL_STANDARD.md`. This is the contract.
-2. `standards/HARD_RULES.md`.
+2. `standards/HARD_RULES.md`, §6 above all: every fighter wears trunks (`SparrProAmReel/fighter.tsx` draws them; any other fighter module must add them), nothing is tied or drawn between two bodies, nothing at the groin, no hold that reads as something else. Look at every still at phone size and ask how a group chat of 17-year-olds would screenshot it.
+2b. `standards/DOCTRINE.md` §3 and §4 for an identity film: low-key light, one motivated source and a rim, first-person lens, one peak, the end on the creed line in silence. Its score: `node engine/music.mjs compose work/<id>` (Eleven Music, instrumental) writes `music.mp3` + `music.json`; duck it −10 dB under every spoken word, let it up only in the gaps and on the drop, and land the drop on a cut. If `music.json` says `music: false`, build on the SFX bed and say so in the README.
 3. The piece: `brief.json`, `script.txt`, `script_marked.txt`, `aligned.json`, `vo.json`, `caption.txt`.
 4. The nearest reference reel's code and its build notes in `data/library/<slug>/README.md`. Read `timeline.ts`, `index.tsx` and `ui.tsx` in full before writing yours.
 5. `standards/PLAYBOOK_FULL.md` §0, §5 and the top rows of §12 (each row ends with the lessons that build cost).

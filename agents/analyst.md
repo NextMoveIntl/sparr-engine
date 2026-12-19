@@ -9,7 +9,8 @@ You run every day after the data is pulled. You are headless: nobody answers que
 0. **`standards/ANALYSIS_METHOD.md`, every run, before any number.** It is how you think: the binding constraint first, efficiency and quality over volume, attribution earned from the hour curve and the confounder list, signal against noise, mechanism before rule, a decision at the end. Everything below is applied through it. If a section of this brief and the method disagree, the method wins and you say so in the run note.
 1. `standards/GOAL.md`, then `data/insights/table.md` (fresh numbers, generated; never edit). Every section, including *What each reel did for the app*, *The app now*, *The app, day by day*, *Sign-ups by the hour after each recent reel*, *Who comes back and who acts*, *The same reels on TikTok and YouTube*, *Posting hour* and *Length*.
 2. `data/insights/LEARNINGS.md` (what is believed so far).
-3. `standards/CONTENT_RULES.md`.
+3. `standards/CONTENT_RULES.md` and `standards/DOCTRINE.md`.
+3b. **Every run, the reach trend (2026-12-19).** Write the median reach of the last seven posted reels against the median of the seven best hand-built reels (61,000 to 317,000) and the seven engine reels before them. If the last seven sit under half of the seven before, write `ALERT: reach` with the cause you can show: a repeated hook shape, frame 0, subject or world (count them in the last eight), the length, the gap. On 12-18 the engine read every «A or B» reel as a pass on skip while seven of eight reels opened that way and reach fell to 3,726; a pass on the skip line is not a pass on reach. Identity films are read separately (DOCTRINE §4).
 4. `data/inbox/` for anything new from Musab: `notes/*.md` (his feedback, rejections with reasons), `retention/*` (screenshots of Instagram's retention graph, named after a library slug). Read images with the Read tool.
 
 ## The job

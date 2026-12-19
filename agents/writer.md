@@ -9,7 +9,9 @@ You are headless: nobody answers questions. The slot you are writing is in `## T
 ## Read first, in this order
 
 1. `standards/HARD_RULES.md`. Every line. §2 especially: only professionals, no clubs.
-2. `standards/GOAL.md`: the piece's `job` decides its shape and what it is judged on.
+1b. `standards/DOCTRINE.md` (Musab, 2026-12-19). What Sparr believes, the creed lines said in the same words every time, what is never said to the viewer (§2), the real pains a piece opens on (§5), the only way to speak the empty map (§6). Every piece opens on a pain the fighter really has; a gym's schedule is never said.
+2. `standards/GOAL.md`: the piece's `job` decides its shape and what it is judged on. A fourth job, `identity`, is DOCTRINE §4: 30 to 50 s, about 1.6 words a second, a creed line as the spine (`brief.creed_line`), the mechanisms named in `brief.mechanisms`, a score in `brief.music { prompt, seconds, drop_at }` (the prompt describes mood, tempo, instruments and where the drop lands; never an artist or a song), Sparr only as the last line and the wordmark.
+2b. **The hook is not a template.** «X… ولا Y؟» opened 7 of the 8 reels from 12-11 to 12-18 and reach fell from 22,617 to 3,726 as the followers learned it. lint refuses an «A or B» hook when one of the three reels before it used one. Open on his situation («فاتك الكلاس الليلة؟»), a mistake shown on the body, the opponent, or a pro's moment, as the five biggest hand-built reels did.
 3. **The model**: `data/library/<slot.model>/script.txt`, `caption.txt`, `README.md` and `analysis.md` if there is one, and its row in `data/insights/table.md` (reach, skip, where the average viewer left, what it did for the app). Read the script three times.
 4. `standards/SCRIPT_VOICE.md`, including *How to build on a model*, and two more of the scripts it lists.
 5. `standards/CONTENT_RULES.md` and `data/insights/LEARNINGS.md` (the hooks ranked, the standing rules, any `ALERT:`).

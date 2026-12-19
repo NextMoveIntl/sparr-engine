@@ -44,9 +44,10 @@ function frame0History() {
     const m = tryJ(path.join(LIB, d, "meta.json")); if (!m || m.posted !== true) continue;
     if (!/reel/.test(m.kind ?? d)) continue;
     const date = d.slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-    rows.push({ date, id: d, world: m.frame0_world ?? tryJ(path.join(LIB, d, "brief.json"))?.frame0?.world ?? null });
+    const bf = tryJ(path.join(LIB, d, "brief.json"));
+    rows.push({ date, id: d, world: m.frame0_world ?? bf?.frame0?.world ?? null, shape: bf?.shape ?? null });
   }
-  for (const p of queued()) if (p.kind === "reel" && !["rejected", "held"].includes(p.status)) rows.push({ date: p.date ?? today, id: p.id, world: p.frame0_world ?? tryJ(path.join(p.dir, "brief.json"))?.frame0?.world ?? null });
+  for (const p of queued()) if (p.kind === "reel" && !["rejected", "held"].includes(p.status)) { const bf = tryJ(path.join(p.dir, "brief.json")); rows.push({ date: p.date ?? today, id: p.id, world: p.frame0_world ?? bf?.frame0?.world ?? null, shape: p.shape ?? bf?.shape ?? null }); }
   return rows.sort((x, y) => x.date.localeCompare(y.date));
 }
 const [cmd, a, b, ...rest] = process.argv.slice(2);
@@ -166,7 +167,7 @@ if (cmd === "next") {
     if (!s.vo_provided && !s.model) err.push(`${s.id}: no model (the posted piece it is built on)`);
     if (s.model && !fs.existsSync(path.join(lib, s.model))) err.push(`${s.id}: model «${s.model}» is not in data/library`);
     if (s.kind === "reel") {
-      if (!["reach", "convert", "activate"].includes(s.job)) err.push(`${s.id}: job is reach, convert or activate`);
+      if (!["reach", "convert", "activate", "identity"].includes(s.job)) err.push(`${s.id}: job is reach, convert, activate or identity`);
       if (!s.vo_provided && !(s.target_seconds >= cfg.reel.min_seconds && s.target_seconds <= cfg.reel.max_seconds)) err.push(`${s.id}: target_seconds ${s.target_seconds} is outside ${cfg.reel.min_seconds} to ${cfg.reel.max_seconds}`);
       if (s.model && !s.vo_provided && !fs.existsSync(path.join(lib, s.model, "script.txt"))) err.push(`${s.id}: model «${s.model}» has no script.txt`);
     }
@@ -182,7 +183,7 @@ if (cmd === "next") {
     const FEATURES = ["coaching", "gyms-map", "groups"];
     const hist = frame0History(); // reels already posted or queued, oldest first: { date, id, world }
     const reelsAhead = ahead.filter((s) => s.kind === "reel");
-    const seq = [...hist.filter((h) => !reelsAhead.some((s) => s.id === h.id)), ...reelsAhead.map((s) => ({ date: s.date, id: s.id, world: s.frame0_world ?? null, planned: s.status === "planned" }))].sort((x, y) => x.date.localeCompare(y.date));
+    const seq = [...hist.filter((h) => !reelsAhead.some((s) => s.id === h.id)), ...reelsAhead.map((s) => ({ date: s.date, id: s.id, world: s.frame0_world ?? null, shape: s.shape ?? null, job: s.job, planned: s.status === "planned" }))].sort((x, y) => x.date.localeCompare(y.date));
     seq.forEach((r, i) => {
       if (!r.planned) return;
       if (!WORLDS.includes(r.world)) { err.push(`${r.id}: frame0_world «${r.world}» is not one of ${WORLDS.join(", ")}`); return; }
@@ -190,7 +191,15 @@ if (cmd === "next") {
       if (prev3.some((p) => p.world === r.world)) err.push(`${r.id}: frame0_world «${r.world}» repeats one of the three reels before it (${prev3.map((p) => `${p.id}=${p.world}`).join(", ")})`);
       const last5 = seq.slice(Math.max(0, i - 4), i + 1);
       if (r.world === "ring-profile" && last5.filter((p) => p.world === "ring-profile").length > 1) err.push(`${r.id}: ring-profile opens at most one reel in five`);
+      // 2026-12-19: the hook shape rotates like the frame. 7 of 8 reels from 12-11 to 12-18 were a-or-b and
+      // reach fell from 22,617 to 3,726. At most one a-or-b in any four reels; never the same shape three running.
+      const prev = seq.slice(Math.max(0, i - 3), i);
+      if (r.shape === "a-or-b" && prev.filter((p) => p.shape === "a-or-b").length >= 1) err.push(`${r.id}: shape a-or-b, and ${prev.filter((p) => p.shape === "a-or-b").map((p) => p.id).join(", ")} was too; at most one a-or-b in four reels (HARD_RULES §4b)`);
+      if (r.shape && prev.length >= 2 && prev.slice(-2).every((p) => p.shape === r.shape)) err.push(`${r.id}: shape «${r.shape}» three reels running`);
     });
+    // 2026-12-19 (DOCTRINE §4): one identity film a week, at most two, never two days running.
+    for (const [lo, hi] of [[1, 7], [8, 14]]) { const n = reelsAhead.filter((s) => s.job === "identity" && s.date >= addDays(today, lo) && s.date <= addDays(today, hi)).length; if (n < 1) err.push(`no identity film for ${addDays(today, lo)} to ${addDays(today, hi)}; one a week (DOCTRINE §4)`); if (n > 2) err.push(`${n} identity films for ${addDays(today, lo)} to ${addDays(today, hi)}; at most two`); }
+    { const idn = reelsAhead.filter((s) => s.job === "identity"); for (let i = 1; i < idn.length; i++) if (addDays(idn[i - 1].date, 1) === idn[i].date && idn[i].status === "planned") err.push(`${idn[i].id}: identity films on consecutive days`); }
     for (const s of reelsAhead.filter((s) => s.status === "planned")) {
       if (s.feature != null && !FEATURES.includes(s.feature)) err.push(`${s.id}: feature «${s.feature}» is not one of ${FEATURES.join(", ")}`);
       if (s.feature && s.job !== "convert") err.push(`${s.id}: a feature reel has job convert (the problem first, the feature as the answer)`);
@@ -232,7 +241,8 @@ if (cmd === "next") {
         for (const s of next3) {
           const why = `${s.id}: recovery (the last two reels skipped ${rows[1].skip}% and ${rows[0].skip}%, over ${target}%)`;
           if (s.recovery !== true) err.push(`${why}: mark it "recovery": true`);
-          if (!["a-or-b", "your-opponent-is-x"].includes(s.shape)) err.push(`${why}: shape is a-or-b or your-opponent-is-x, not «${s.shape}»`);
+          // 2026-12-19: recovery used to force a-or-b, and a-or-b on every hook is what wore the account out.
+          if (!["a-or-b", "your-opponent-is-x", "three-mistakes"].includes(s.shape)) err.push(`${why}: shape is a-or-b, your-opponent-is-x or three-mistakes, not «${s.shape}»`);
           if (!MODELS.includes(s.model)) err.push(`${why}: model is one of the five biggest hand-built reels (${MODELS.join(", ")})`);
           if (s.job === "reach" && s.trial !== true) err.push(`${why}: a recovery reach reel goes as a trial reel ("trial": true)`);
           const i = seq.findIndex((r) => r.id === s.id), last5 = seq.slice(Math.max(0, i - 5), i).map((r) => r.world);

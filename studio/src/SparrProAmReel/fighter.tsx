@@ -20,7 +20,16 @@ export type Look = {
   gloveScale?: number;
   /** the headgear trim (the corner colour) */
   trim?: string;
+  /** the trunks. Every fighter wears them (Musab 2026-12-19: the bare mannequin pelvis read as
+   *  something else). Default: near-black satin with a band in the trim colour. */
+  trunks?: string;
 };
+
+// boxing trunks: a waist piece over the pelvis and a loose leg on each thigh, so the mannequin's
+// pelvis block is never the thing the eye lands on (HARD_RULES §6)
+const waistGeo = new THREE.CylinderGeometry(0.158, 0.17, 0.2, 28, 1, false);
+const bandGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.035, 28, 1, true);
+const legGeo = new THREE.CylinderGeometry(0.098, 0.108, 1, 22, 1, true);
 
 export const LOOKS = {
   amRed: { body: "#B4202C", joint: "#2A1416", glove: "#B4202C", gloss: 0.55, gloveScale: 1.22, trim: "#C21026" },
@@ -95,9 +104,12 @@ export const Fighter: React.FC<{
     });
     const holder = new THREE.Group();
     holder.add(bx.obj);
-    return { bx, holder, M, leather, trim };
+    const shorts = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.08, side: THREE.DoubleSide });
+    const band = new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide });
+    if (ghost) [shorts, band].forEach((x) => { x.transparent = true; x.depthWrite = false; });
+    return { bx, holder, M, leather, trim, shorts, band };
   }, [rig, ghost]);
-  const { bx, holder, M, leather, trim } = inst;
+  const { bx, holder, M, leather, trim, shorts, band } = inst;
   const visible = opacity > 0.01;
   M.body.color.set(look.body);
   M.joint.color.set(look.joint);
@@ -106,6 +118,10 @@ export const Fighter: React.FC<{
   M.glove.clearcoat = look.gloss ?? 0.4;
   trim.color.set(look.trim ?? "#C21026");
   [M.body, M.joint, M.glove, M.cuff].forEach((x) => (x.opacity = opacity));
+  shorts.color.set(look.trunks ?? "#141417");
+  band.color.set(look.trim ?? "#C21026");
+  shorts.opacity = opacity;
+  band.opacity = opacity;
   holder.position.set(0, 0, 0);
   holder.rotation.set(0, 0, 0);
   holder.scale.set(1, 1, 1);
@@ -139,6 +155,32 @@ export const Fighter: React.FC<{
     );
   });
 
+  // the trunks: the waist rides the hips bone, each leg runs from the hip joint a little over a third
+  // of the way down the thigh, so they follow every stance and kick
+  const hipP = bx.b["hips"].getWorldPosition(new THREE.Vector3());
+  const hipQ = bx.b["hips"].getWorldQuaternion(new THREE.Quaternion());
+  const hipUp = new THREE.Vector3(0, 1, 0).applyQuaternion(hipQ);
+  const waistC = hipP.clone().addScaledVector(hipUp, 0.02 * scale);
+  const bandC = hipP.clone().addScaledVector(hipUp, 0.105 * scale);
+  const legs = (["L", "R"] as const).map((s) => {
+    const a = bx.b[`thigh${s}`].getWorldPosition(new THREE.Vector3());
+    const b = bx.b[`shin${s}`].getWorldPosition(new THREE.Vector3());
+    const d = b.clone().sub(a);
+    const len = d.length();
+    d.normalize();
+    const h = len * 0.42;
+    const c = a.clone().addScaledVector(d, h / 2 - 0.03 * scale);
+    const q = new THREE.Quaternion().setFromUnitVectors(Y, d);
+    return <mesh key={`leg${s}`} geometry={legGeo} material={shorts} position={c} quaternion={q} scale={[scale, h + 0.03 * scale, scale]} castShadow={shadows && !ghost} />;
+  });
+  const trunks = (
+    <group visible={visible}>
+      <mesh geometry={waistGeo} material={shorts} position={waistC} quaternion={hipQ} scale={scale} castShadow={shadows && !ghost} />
+      <mesh geometry={bandGeo} material={band} position={bandC} quaternion={hipQ} scale={[scale * 1.01, scale, scale * 1.01]} />
+      {legs}
+    </group>
+  );
+
   // the headgear: on the head bone, turned the way the man faces, nodding with him
   let head: React.ReactNode = null;
   const ga = gear * (1 - lift) * opacity;
@@ -165,6 +207,7 @@ export const Fighter: React.FC<{
     <>
       <primitive object={holder} />
       {gloves}
+      {trunks}
       {head}
     </>
   );
