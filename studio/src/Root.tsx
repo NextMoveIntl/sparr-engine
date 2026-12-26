@@ -68,6 +68,7 @@ import { SparrHowCover } from "./SparrHowReel/Cover";
 import { SparrV3Reel, SparrV3Cover, V3_REEL_DURATION } from "./SparrV3Reel";
 import { SparrPost, defaultPostProps, POST_W, POST_H } from "./SparrPost";
 import { SparrTheme, defaultThemeProps, THEME_W, FEED_H, STORY_H } from "./SparrTheme";
+import { SparrGuardReel, SparrGuardCover, DURATION as GUARD_DURATION } from "./SparrGuardReel";
 
 export const RemotionRoot: React.FC = () => (
   <>
@@ -515,6 +516,8 @@ export const RemotionRoot: React.FC = () => (
       width={1080}
       height={1920}
     />
+    <Composition id="SparrGuardReel" component={SparrGuardReel} defaultProps={{ frames: undefined }} durationInFrames={GUARD_DURATION} fps={30} width={1080} height={1920} />
+    <Composition id="SparrGuardCover" component={SparrGuardCover} durationInFrames={1} fps={30} width={1080} height={1920} />
     <Composition id="SparrPost" component={SparrPost} durationInFrames={1} fps={30} width={POST_W} height={POST_H} defaultProps={defaultPostProps} />
     {/* «the city is the map», the social theme from 2026-12-07: every feed tile and every Story. */}
     <Composition id="SparrThemeFeed" component={SparrTheme} durationInFrames={1} fps={30} width={THEME_W} height={FEED_H} defaultProps={defaultThemeProps} />
