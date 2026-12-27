@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { planErrors } from "./city.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const J = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
@@ -230,6 +231,8 @@ if (cmd === "next") {
       const supply = win.filter((s) => (s.speaks_to && s.speaks_to !== "fighter") || s.invite);
       if (supply.length > 4) err.push(`${supply.length} gym and coach pieces for ${addDays(today, lo)} to ${addDays(today, hi)} (${supply.map((s) => s.id).join(", ")}); at most four a week, so reach is not starved (HARD_RULES §4e)`);
     }
+    // Musab, 2026-12-27 (AMMAN.md): the city layer.
+    err.push(...planErrors(all14, today, cfg.city));
     // Recovery: the last two posted reels both missed the skip target at their latest reading.
     const tf = path.join(ROOT, "data/insights/table.json");
     if (fs.existsSync(tf)) {

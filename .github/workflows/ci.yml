@@ -21,6 +21,10 @@ jobs:
         run: node engine/schedule.mjs check
       - name: Slot arithmetic
         run: node engine/slots.test.mjs
+      - name: Pronunciation and the ear
+        run: node engine/pronounce.test.mjs && python3 engine/ear_test.py
+      - name: The plan's city rules and an identity film's length
+        run: node engine/city.test.mjs
       - name: Every script parses
         run: |
           for f in engine/*.mjs clock/src/*.js; do node --check "$f"; done

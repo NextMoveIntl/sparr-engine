@@ -129,7 +129,12 @@ else {
     for (const x of appLatest.funnel) md += `| ${x.step.replace(/_/g, " ")} | ${x.n} | ${f(x.of_signed_up_pct)} | ${x.of_previous_pct == null ? "" : f(x.of_previous_pct)} |\n`;
     if (appLatest.weakest_step) md += `\n**Weakest step: ${appLatest.weakest_step.from.replace(/_/g, " ")} to ${appLatest.weakest_step.to.replace(/_/g, " ")}** (${appLatest.weakest_step.kept_pct}% carry on, ${appLatest.weakest_step.lost} people lost). This is what a campaign is aimed at.\n`;
     const cg = appLatest.coaches_and_gyms;
-    if (cg) md += `\nCoaches and gyms (never said; read after invite pieces, HARD_RULES §4d): ${cg.coaches_listed ?? "?"} coaches listed, ${cg.coaches_listed_7d ?? "?"} listed in the last 7 days (${cg.coaches_listed_prev_7d ?? "?"} the 7 before), ${cg.gym_applications_7d ?? "?"} gym applications in 7 days (${cg.gym_applications_30d ?? "?"} in 30), ${cg.gyms_active ?? "?"} gyms on the map.\n`;
+    if (cg) md += `\nCoaches and gyms (never said; read after invite pieces, HARD_RULES §4d): ${cg.coaches_listed ?? "?"} coaches listed, ${cg.coaches_listed_7d ?? "?"} listed in the last 7 days (${cg.coaches_listed_prev_7d ?? "?"} the 7 before), ${cg.gym_applications_7d ?? "?"} gym applications in 7 days (${cg.gym_applications_30d ?? "?"} in 30), ${cg.gyms_active ?? "?"} gyms run by their owners and ${cg.gyms_listed ?? "?"} more listed on the map by Sparr.\n`;
+    const jo = appLatest.jordan;
+    if (jo) {
+      md += `\n## Amman (the city plan, standards/AMMAN.md §7)\n\nRead by country: Jordan. ${jo.accounts} accounts, ${opt("data/account/latest.json", {}).followers_by_country?.JO ?? "?"} followers on Instagram. The number that decides is joins; sign-ups up with joins flat is the failure.\n\n| window | sign-ups | sessions posted | held | held with a joiner | joins |\n|---|--:|--:|--:|--:|--:|\n`;
+      for (const [k, v] of [["last 7 days", jo.last_7d], ["7 days before", jo.previous_7d], ["last 30 days", jo.last_30d]]) md += `| ${k} | ${v.signups} | ${v.sessions_posted} | ${v.sessions_held} | ${v.with_a_joiner} | ${v.joins} |\n`;
+    }
     md += `\nSign-ups in 30 days by country: ${Object.entries(appLatest.signups_30d_by_country).map(([k, v]) => `${k} ${v}`).join(", ")}.\n`;
   }
   md += `\n## The app, day by day (30 days, Amman days)\n\n| day | reel posted | sign-ups | sessions posted | sessions held | joins | first-time hosts |\n|---|---|--:|--:|--:|--:|--:|\n`;

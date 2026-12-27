@@ -224,6 +224,14 @@ async function pull() {
   for (const x of users) if (x.created && x.created >= now - 37 * DAY && x.created <= now - 7 * DAY) (byRegion[REGION[x.country] ?? "Rest of world"] ??= []).push(x);
   const cohorts_by_region_30d = Object.entries(byRegion).filter(([, l]) => l.length >= 5).map(([region, l]) => ({ region, ...quality(l) })).sort((a, b) => b.signups - a.signups);
 
+  // The city layer (standards/AMMAN.md §7). A session has no reliable city, so it is read by its host's country.
+  const homeOf = new Map(users.map((x) => [x.uid, x.country]));
+  const jo = (lo, hi) => {
+    const mine = sess.filter((s) => homeOf.get(s.host) === "Jordan"), g = mine.filter(win(lo, hi));
+    return { signups: users.filter((x) => x.country === "Jordan" && x.created >= now - hi * DAY && x.created < now - lo * DAY).length,
+      sessions_posted: mine.filter((s) => s.created && s.created >= now - hi * DAY && s.created < now - lo * DAY).length,
+      sessions_held: g.length, with_a_joiner: g.filter((s) => s.joiners.length > 0).length, joins: g.reduce((n, s) => n + s.joiners.length, 0) };
+  };
   const quiet = daily.slice(-29, -1).map((d) => d.signups);
   const latest = {
     pulled: new Date(now).toISOString(),
@@ -235,12 +243,14 @@ async function pull() {
     sessions: { last_7d: supply(0, 7), previous_7d: supply(7, 14), last_30d: supply(0, 30) },
     funnel_cohort: "signed up 3 to 33 days ago", funnel, weakest_step: weakest,
     cohorts_by_week, cohorts_by_region_30d,
+    jordan: { accounts: users.filter((x) => x.country === "Jordan").length, last_7d: jo(0, 7), previous_7d: jo(7, 14), last_30d: jo(0, 30) },
     coaches_and_gyms: {
       coaches_listed: data.c ? data.c.filter((x) => x.active === true && x.listed === true && x.suspended !== true).length : null,
       coaches_listed_7d: data.c ? data.c.filter((x) => toMs(x.firstListedAt) && now - toMs(x.firstListedAt) <= 7 * DAY).length : null,
       coaches_listed_prev_7d: data.c ? data.c.filter((x) => toMs(x.firstListedAt) && now - toMs(x.firstListedAt) > 7 * DAY && now - toMs(x.firstListedAt) <= 14 * DAY).length : null,
       gym_applications_7d: data.ga ? data.ga.filter((x) => toMs(x.submittedAt) && now - toMs(x.submittedAt) <= 7 * DAY).length : null,
       gym_applications_30d: data.ga ? data.ga.filter((x) => toMs(x.submittedAt) && now - toMs(x.submittedAt) <= 30 * DAY).length : null,
+      gyms_listed: data.g ? data.g.filter((x) => x.status === "LISTED").length : null,
       gyms_active: data.g ? data.g.filter((x) => x.status === "ACTIVE").length : null,
       note: "Never said on the feed (FACTS.md). Read after invite pieces (HARD_RULES §4d).",
     },

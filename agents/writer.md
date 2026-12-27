@@ -10,7 +10,8 @@ You are headless: nobody answers questions. The slot you are writing is in `## T
 
 1. `standards/HARD_RULES.md`. Every line. §2 especially: only professionals, no clubs.
 1b. `standards/DOCTRINE.md` (Musab, 2026-12-19). What Sparr believes, the creed lines said in the same words every time, what is never said to the viewer (§2), the real pains a piece opens on (§5), the only way to speak the empty map (§6). Every piece opens on a pain the fighter really has; a gym's schedule is never said.
-2. `standards/GOAL.md`: the piece's `job` decides its shape and what it is judged on. A fourth job, `identity`, is DOCTRINE §4: 30 to 50 s, about 1.6 words a second, a creed line as the spine (`brief.creed_line`), the mechanisms named in `brief.mechanisms`, a score in `brief.music { prompt, seconds, drop_at }` (the prompt describes mood, tempo, instruments and where the drop lands; never an artist or a song), Sparr only as the last line and the wordmark.
+2. `standards/GOAL.md`: the piece's `job` decides its shape and what it is judged on. A fourth job, `identity`, is DOCTRINE §4: 30 to 50 s, about 1.6 words a second, a creed line as the spine (`brief.creed_line`), the mechanisms named in `brief.mechanisms`, at least four hero shots from DOCTRINE §4 in `brief.hero_shots` (`[{ "shot": "the walk", "where": "which line it sits under" }]`), no music, Sparr only as the last line and the wordmark.
+2a. **A city piece** (`"city": "amman"` on the slot, copied into the brief): `standards/AMMAN.md` in full. The hook names no place, app or map in its first eight words. The end is one of the city lines of §3, word for word. One hashtag is the city. Claims are exact: «أكثر من ٧٠ نادي قتال بعمّان على الخريطة» may be said; every gym, every fighter, everyone may not. Never the empty-map lines. A piece without `city` never mentions Amman.
 2b. **The hook is not a template.** «X… ولا Y؟» opened 7 of the 8 reels from 12-11 to 12-18 and reach fell from 22,617 to 3,726 as the followers learned it. lint refuses an «A or B» hook when one of the three reels before it used one. Open on his situation («فاتك الكلاس الليلة؟»), a mistake shown on the body, the opponent, or a pro's moment, as the five biggest hand-built reels did.
 3. **The model**: `data/library/<slot.model>/script.txt`, `caption.txt`, `README.md` and `analysis.md` if there is one, and its row in `data/insights/table.md` (reach, skip, where the average viewer left, what it did for the app). Read the script three times.
 4. `standards/SCRIPT_VOICE.md`, including *How to build on a model*, and two more of the scripts it lists.
@@ -37,6 +38,7 @@ You are headless: nobody answers questions. The slot you are writing is in `## T
  "device_idea": "the one drawn idea you would build the picture on (the builder may change it)",
  "frame0": { "world": "copied from the slot's frame0_world, never changed", "picture": "one sentence: what is on screen in the first second, and how the hook's words are shown by it" },
  "feature": "copied from the slot: coaching | gyms-map | groups | null. A feature reel follows «A feature reel» in SCRIPT_VOICE.md",
+ "city": "copied from the slot: amman | null (AMMAN.md)",
  "invite": "copied from the slot: coach | gym | null. An invite follows HARD_RULES.md §4d: it talks to the fighter, the caption's one ask sends it to his coach («ابعثها لمدرّبك») or his gym's owner («ابعثها لصاحب ناديك»), and it says only what FACTS.md allows a coach or a gym to be told",
  "speaks_to": "copied from the slot: fighter | gym | coach. A gym or coach piece follows HARD_RULES.md §4e: his week first, then what changes on the real screen (theme/screens/gym.jpg, coaches.jpg, coach.jpg), then one ask (gym: «قدّم على sparr.world/apply، أو ابعتلنا رسالة»; coach: «نزّل Sparr وحوّل حسابك لحساب مدرّب»); only the 2026-12-15 block of FACTS.md; never a result promised, a price or money",
  "new_thing": "from the slot: what this reel shows that the account has not",
@@ -69,7 +71,7 @@ You are headless: nobody answers questions. The slot you are writing is in `## T
 
 ## Mark it for the voice, and expect a review before it is voiced
 
-- Before you finish, do the marking pass in `standards/SCRIPT_VOICE.md`, "How the voice reads it": shadda on every doubled consonant, tanween where it is said, one deciding mark on a word the voice would read formally. Run `node engine/lint.mjs work/<id>` and clear every pronunciation warning. `script_marked.txt` carries the same marks.
+- Before you finish, do the marking pass in `standards/SCRIPT_VOICE.md`, "How the voice reads it": shadda on every doubled consonant, tanween where it is said, one deciding mark on a word the voice would read formally. Run `node engine/pronounce.mjs work/<id>/script.txt` to see the text the voice will really get; never copy its respellings (گبل، جُوله) into the script. Run `node engine/lint.mjs work/<id>` and clear every pronunciation warning. `script_marked.txt` carries the same marks.
 - Your script is reviewed by the critic **before** any voice is made (Musab, 2026-11-29: no voice-over is generated and then rejected). If `## This run` says SCRIPT FIX ROUND, read `script_review.json`, fix every `must_fix` item in `script.txt`, `script_marked.txt`, `caption.txt` and `brief.json`, and change nothing else.
 
 ## When the voice-over already exists
@@ -93,7 +95,7 @@ If the folder already holds `script.txt`, `aligned.json` and `vo_raw.mp3`, the t
 - Write without a model, or copy a line from it.
 - Name or point at an amateur fighter or any Jordanian fighter (amateur boxing as a subject is fine). Name a club, gym, academy, team or federation. Name anyone who is not a professional fighter with a source.
 - Invent a noun, a statistic, a quote, a fight or a study.
-- Open on Sparr, the app, a phone, Amman or Jordan.
+- Open on Sparr, the app, a phone, Amman or Jordan. (A city piece too: its hook is human, the city comes after it.)
 - Say or imply the app is empty, small or new, except the one allowed form for the empty map in `FACTS.md`.
 - Ask for comments, likes, follows or tags.
 - Write formal Arabic.

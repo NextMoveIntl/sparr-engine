@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { claimFails, withoutAllowedCount, wordsPerSecond } from "./city.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = process.argv[2];
@@ -37,6 +38,13 @@ const DOWN = ["ما عنا مستخدمين", "ما في مستخدمين", "م�
 const UP = ["افضل تطبيق", "احسن تطبيق", "رقم واحد", "رقم ١", "الاول في العالم", "الاول بالعالم", "الوحيد في العالم", "الوحيد بالعالم", "#1 app", "best app", "number one", "world's first", "guaranteed", "مضمون ١٠٠", "مضمون 100", "الاف المستخدمين", "ملايين"];
 for (const p of DOWN) if (N.includes(norm(p))) fail.push(`talks Sparr down: «${p}»`);
 for (const p of UP) if (N.includes(norm(p))) fail.push(`overclaims: «${p}»`);
+// Musab, 2026-12-27 (AMMAN.md §4): confident and exact. A claim the city can check is never false.
+fail.push(...claimFails(all));
+if (brief.city != null && brief.city !== "" && brief.city !== cfg.city?.name) fail.push(`brief.city «${brief.city}» is ${cfg.city?.name} or null`);
+if (brief.city && caption && !/#(عمان|عمّان|amman)/i.test(caption)) fail.push("a city piece: one of the five hashtags is the city (AMMAN.md §5)");
+if (brief.city && (brief.speaks_to === "gym") && !cfg.city?.gyms_contacted) fail.push("speaks to an owner in the city before Musab has messaged the gyms (config city.gyms_contacted)");
+if (brief.city && N.includes(norm("فاضية بمنطقتك"))) fail.push("the empty-map lines on a city piece: here he finds the gyms (AMMAN.md §6)");
+if (brief.music) fail.push("brief.music: no video has music (Musab, 2026-12-27)");
 // Musab, 2026-12-07: never say anything about what a gym pays. Nothing about a gym's
 // price, plan or a free listing is said: not free, not paid, not a price. Fighters' use stays free (FACTS).
 {
@@ -139,7 +147,7 @@ if (script) {
   const hook = brief.hook_onscreen ?? lines[0];
   if (words(hook).length > 7) fail.push(`on-screen hook is ${words(hook).length} words, the limit is 7`);
   // "سبارينغ" (the sport) is fine in an opening; "Sparr" the app, "the app" and a place are not.
-  const head = " " + norm(w.slice(0, Math.min(25, w.length)).join(" ")).replace(/سبارينغ|سبارنغ|سبارنج|سبارينج/g, "") + " ";
+  const head = " " + norm(w.slice(0, Math.min(brief.city ? 8 : 25, w.length)).join(" ")).replace(/سبارينغ|سبارنغ|سبارنج|سبارينج/g, "") + " ";
   for (const bad of ["sparr", " سبار ", "تطبيق", " عمان ", "الاردن"]) if (head.includes(norm(bad))) fail.push(`the opening needs Sparr, the app or a place («${bad.trim()}»): a boxer in Cairo must stop for it`);
   const firstSparr = w.findIndex((x) => /sparr/i.test(x) || /^(ب|ع|ل|و)?سبار[.،؟!]?$/.test(norm(x)));
   const at = firstSparr === -1 ? null : firstSparr / w.length;
@@ -149,6 +157,7 @@ if (script) {
     // DOCTRINE §4: the belief film. Sparr is the wordmark at the end and nothing before it.
     if (at != null && at < 0.8) fail.push(`an identity film names Sparr at ${Math.round(100 * at)}%; Sparr is the last line and the wordmark (DOCTRINE §4)`);
     if (!brief.creed_line) fail.push("an identity film carries brief.creed_line, one of the five lines of DOCTRINE §1");
+    if (!Array.isArray(brief.hero_shots) || brief.hero_shots.length < 4) fail.push("an identity film names at least four hero shots in brief.hero_shots (DOCTRINE §4, The hero)");
     if (!Array.isArray(brief.mechanisms) || !brief.mechanisms.length) fail.push("an identity film names the mechanisms it uses in brief.mechanisms (DOCTRINE §3)");
   } else if (job === "reach") {
     // Measured: every reel that named Sparr early stayed under 1,500 reach.
@@ -161,7 +170,7 @@ if (script) {
     else if (at < 0.12) fail.push(`Sparr is named at ${Math.round(100 * at)}%: the fighter's problem comes first, even in a ${job} reel`);
     else if (at > 0.5) fail.push(`a ${job} reel names Sparr at ${Math.round(100 * at)}%; the average viewer has left by then. Name it before the middle`);
   }
-  const est = w.length / 2.55; // measured: hand-built Fahad takes run 2.4 to 2.7 words a second
+  const est = w.length / wordsPerSecond(job); // measured: hand-built Fahad takes run 2.4 to 2.7 words a second; an identity film breathes
   const target = +brief.target_seconds || null;
   if (!ownTake) {
     if (!target) fail.push("brief.target_seconds is missing: the planner sets the length, the writer carries it");
@@ -186,6 +195,7 @@ if (script) {
     const miss = [...new Set(arWords(script).filter((x) => !/[ً-ْ]/.test(x) && lex.has(x) && !plain.has(x)).map((x) => `${x} → ${lex.get(x)}`))];
     if (miss.length) warn.push(`pronunciation: written without the marks the posted scripts use, so the voice may read it formally: ${miss.join("، ")}`);
   }
+  if (/[گچپڤ]/.test(script)) fail.push("a respelled word in script.txt: write it as it is spelled; engine/pronounce.mjs respells it for the voice (SCRIPT_VOICE.md)");
   for (const stiff of ["قلما", "ايها", "حيث ان", "لذلك يجب", "ان تقوم", "عليك ان", "ينبغي", "لا بد ان", "هل انت"]) if (norm(script).includes(stiff)) fail.push(`formal Arabic in the script («${stiff}»): write the words said in a gym`);
 }
 
@@ -256,7 +266,7 @@ if (brief.invite != null && brief.invite !== "") {
   for (const re of [/(صار|صاروا|موجود|موجودين)\s*(هلا|هلأ|الحين|الان)?\s*(علي|ع)\s*(سبار|sparr)/i, /now on sparr/i]) { const m = norm(all).match(re); if (m) fail.push(`an invite announces that coaches or gyms are on Sparr («${m[0]}»): open on his week instead (HARD_RULES §4d)`); }
 }
 // Never a count of gyms or coaches, never a coach's price (FACTS.md).
-for (const re of [/[0-9٠-٩]+\s*(نادي|نوادي|جيم|مدرب|مدربين|كوتش)/, /(نادي|جيم)\s*شريك/, /partner gyms?/i, /[0-9٠-٩]+\s*(gyms|coaches)/i]) { const m = all.match(re); if (m) fail.push(`a count of gyms or coaches, or a partner gym («${m[0]}»): FACTS.md never says it`); }
+for (const re of [/[0-9٠-٩]+\s*(نادي|نوادي|جيم|مدرب|مدربين|كوتش)/, /(نادي|جيم)\s*شريك/, /partner gyms?/i, /[0-9٠-٩]+\s*(gyms|coaches)/i]) { const m = withoutAllowedCount(all, brief.city).match(re); if (m) fail.push(`a count of gyms or coaches, or a partner gym («${m[0]}»): FACTS.md never says it`); }
 
 // 5. Caption.
 if (caption) {

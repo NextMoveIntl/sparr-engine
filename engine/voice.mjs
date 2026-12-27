@@ -10,6 +10,11 @@
 // word, same shape the hand-built reels use) and vo.json (voice, model, settings, characters, seconds).
 // The voice is never processed: no denoise, no EQ, no speed change. Silence is not trimmed here.
 //
+// Pronunciation (2026-12-27). The script is not what is sent: engine/pronounce.mjs respells the words the
+// voice gets wrong (standards/PRONUNCIATION.json) and the timings are mapped back onto the script's own
+// words. Then engine/ear.py listens to the take. If the accent drifted it is made once more on another
+// seed, within voice.max_takes_per_reel, and the better take is kept.
+//
 // Keys, in the order they are used (Musab, 2026-11-28: "we will use the paid one first, and if the
 // credit ever ends, we do not stop making content, we use the other APIs"):
 //   ELEVENLABS_API_KEYS   several keys, one per line or comma-separated; the first is the paid one
@@ -23,6 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { toVoice, loadLexicon } from "./pronounce.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const envp = path.join(HERE, ".env");
@@ -32,6 +38,7 @@ const KEYS = (process.env.ELEVENLABS_API_KEYS ?? process.env.ELEVENLABS_API_KEY 
 let KEY = KEYS[0];
 const CFG = JSON.parse(fs.readFileSync(path.join(HERE, "config.json"), "utf8")).voice;
 const API = "https://api.elevenlabs.io";
+const LEX = loadLexicon();
 
 async function el(p, init = {}) {
   const res = await fetch(API + p, { ...init, headers: { "xi-api-key": KEY, ...(init.headers ?? {}) } });
@@ -76,7 +83,7 @@ async function resolveModel() {
 // script.txt holds one sentence per line. Lines are joined with spaces so a line end is not read
 // as a paragraph break; only a blank line stays a break.
 const spoken = (raw) => raw.split(/\r?\n\s*\r?\n/).map((para) => para.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).join(" ")).filter(Boolean).join("\n\n");
-const bare = (w) => w.replace(/[ً-ْـ.,،؛؟?!…:"«»()\[\]\-–—*]/g, "");
+const bare = (w) => w.replace(/[ً-ْـ/.,،؛؟?!…:"«»()\[\]\-–—*]/g, "");
 
 function wordsFromAlignment(text, al) {
   // One onset per whitespace-separated word of the text as sent.
@@ -105,7 +112,7 @@ async function say(scriptFile, outDir, take) {
   const tried = [];
   for (let k = 0; k < KEYS.length; k++) {
     KEY = KEYS[k];
-    try { await sayWithKey(text, outDir, take, k); return; }
+    try { await sayAndListen(text, outDir, take, k); return; }
     catch (e) {
       tried.push(`key ${k + 1}: ${e.message.slice(0, 180)}`);
       console.error(tried.at(-1));
@@ -132,14 +139,42 @@ async function sayWithKey(text, outDir, take, keyIndex) {
   let made, model;
   for (const m of candidates) {
     model = m;
-    try { made = await take1(text, voice, m, take); break; }
+    try { made = await take1(toVoice(text, LEX), voice, m, take); break; }
     catch (e) { if (m !== candidates.at(-1) && [400, 404, 422].includes(e.status)) { console.error(`model ${m} is not usable on this key (${e.status}), trying the next`); continue; } throw e; }
   }
   finishTake({ text, outDir, take, ...made, voice, model, left, keyIndex });
 }
 
+const TAKE_FILES = ["vo_raw.mp3", "vo_text.txt", "vo48.wav", "aligned.json", "aligned.txt", "vo.json"];
+// null when the ear could not listen: the take is then used as it is.
+function hear(outDir) {
+  try { return JSON.parse(execFileSync(process.platform === "win32" ? "python" : "python3", [path.join(HERE, "ear.py"), outDir], { stdio: ["ignore", "pipe", "inherit"], timeout: 600000 }).toString()); }
+  catch { return null; }
+}
+async function sayAndListen(text, outDir, take, k) {
+  const vo = path.join(outDir, "vo.json"), first = take ?? 1;
+  const file = (ear, takes) => fs.writeFileSync(vo, JSON.stringify({ ...JSON.parse(fs.readFileSync(vo, "utf8")), ear, takes_made: takes }, null, 1) + "\n");
+  await sayWithKey(text, outDir, first, k);
+  const one = hear(outDir);
+  if (!one) { console.error("::warning::the accent of this take was not checked"); return file(null, 1); }
+  console.log(`accent, take ${first}: ${JSON.stringify(one)}`);
+  if (one.pass || (CFG.max_takes_per_reel ?? 1) < 2) return file(one, 1);
+  const again = path.join(outDir, ".take2");
+  try {
+    fs.mkdirSync(again, { recursive: true });
+    await sayWithKey(text, again, first + 1, k);
+    const two = hear(again);
+    console.log(`accent, take ${first + 1}: ${JSON.stringify(two)}`);
+    const better = two && (two.share ?? 1) > (one.share ?? 1);
+    if (better) for (const f of TAKE_FILES) fs.copyFileSync(path.join(again, f), path.join(outDir, f));
+    file(better ? two : one, 2);
+    if (!(better ? two : one).pass) console.error("::warning::both takes drifted; the better one is used");
+  } catch (e) { console.error(`second take not made (${e.message.slice(0, 160)}); the first is used`); file(one, 1); }
+  finally { fs.rmSync(again, { recursive: true, force: true }); }
+}
+
 async function take1(text, voice, model, take) {
-  const body = { text, model_id: model, voice_settings: CFG.settings, ...(take ? { seed: 1000 + take } : {}) };
+  const body = { text, model_id: model, voice_settings: CFG.settings, ...(CFG.language_code && !/multilingual_v2/.test(model) ? { language_code: CFG.language_code } : {}), ...(take ? { seed: 1000 + take } : {}) };
   let audio, words, how = "with-timestamps";
   try {
     const r = await (await el(`/v1/text-to-speech/${voice.voice_id}/with-timestamps?output_format=${CFG.output_format}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -166,6 +201,9 @@ function finishTake({ text, outDir, take, audio, words, how, voice, model, left,
   execFileSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(outDir, "vo_raw.mp3"), "-ar", "48000", "-ac", "1", path.join(outDir, "vo48.wav")]);
   const seconds = +execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(outDir, "vo_raw.mp3")]).toString().trim();
   const scriptWords = text.replace(/\[[^\]]*\]/g, " ").split(/\s+/).filter((w) => bare(w));
+  // The voice was sent respelled words; everything after this line reads the script's own.
+  if (words.length === scriptWords.length) words = words.map(([t], i) => [t, scriptWords[i]]);
+  fs.writeFileSync(path.join(outDir, "vo_text.txt"), toVoice(text, LEX) + "\n");
   fs.writeFileSync(path.join(outDir, "aligned.json"), JSON.stringify(words));
   fs.writeFileSync(path.join(outDir, "aligned.txt"), words.map(([t, w]) => `${t.toFixed(2)}\t${w}`).join("\n") + "\n");
   const info = { voice: voice.name, voice_id: voice.voice_id, model, settings: CFG.settings, alignment: how, characters: text.length, seconds, words: words.length, script_words: scriptWords.length, words_match: words.length === scriptWords.length, quota_left_after: left == null ? null : left - text.length, key_used: keyIndex + 1, keys_available: KEYS.length, fallback: false, take: take ?? 1 };
