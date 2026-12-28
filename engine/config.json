@@ -112,9 +112,9 @@
  "city": {
   "name": "amman",
   "from": "2026-12-29",
-  "gyms_contacted": false,
+  "gyms_contacted": true,
   "per_week": { "reels": 1, "stories": 2, "feed": 1 },
-  "_note": "Musab, 2026-12-27: win Amman first (standards/AMMAN.md). A layer on the week, never the account. gyms_contacted turns true once he has messaged the gyms: until then no piece speaks to an Amman owner. One city at a time; the next one starts when Amman holds."
+  "_note": "Musab, 2026-12-27: win Amman first (standards/AMMAN.md). A layer on the week, never the account. gyms_contacted turned true on 2026-12-28 on his word (\"we are contacting them, start marketing\"): pieces may speak to an Amman owner. Set it false to stop them. One city at a time; the next one starts when Amman holds."
  },
  "holds": {
   "amateur_fighter_named": "fail",

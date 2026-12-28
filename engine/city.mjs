@@ -19,8 +19,8 @@ export function claimFails(text) {
   for (const [re, what] of FALSE_CLAIMS) { const m = t.match(re); if (m) out.push(`claims ${what} («${m[0].trim()}»): not true yet, and the first gym owner who reads it can check (AMMAN.md §4)`); }
   return out;
 }
-// The one count of gyms that is said, on a city piece only. Removed before lint looks for forbidden counts.
-export const withoutAllowedCount = (text, city) => (city === "amman" ? text.replace(/[أا]كثر من\s*(?:٧٠|70|سبعين)\s*(?:نادي|جيم)/g, "") : text);
+// The one count of gyms that is said, on a city piece only: exactly 70 since 2026-12-28, so «more than 70» fails. Removed before lint looks for forbidden counts.
+export const withoutAllowedCount = (text, city) => (city === "amman" ? text.replace(/(?<![0-9٠-٩])(?<![أا]كثر من\s*)(?:٧٠|70)\s*(?:نادي|جيم)/g, "") : text);
 
 export function planErrors(slots, today, city) {
   if (!city?.name) return [];

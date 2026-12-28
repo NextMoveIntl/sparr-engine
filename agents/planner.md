@@ -134,7 +134,7 @@ Fixed, and checked by `node engine/queue.mjs check` after you finish (run it you
 - **Every seven days: one reel, at least two Story sets and at least one feed piece carry `"city": "amman"`.** City reels are at least five days apart, and never ten days go by without one. They sit inside the week's counts, not on top. The reel is a city film (`job: "identity"`, series «عمّان») or a convert reel with `feature: "gyms-map"`; alternate them. It keeps its draw's world and hour like any reel.
 - **The hook of the city reel names no place, no app and no map** in its first eight words; the city arrives after it. The end is a city line of AMMAN §3, word for word.
 - **Each city slot lands him on something that is full**: the gyms on the map, or one session for tonight sent to his own group. Say which in `why_this`.
-- **Nothing speaks to an Amman gym owner** until `engine/config.json` `city.gyms_contacted` is true.
+- **The Amman gym owner** may be spoken to while `engine/config.json` `city.gyms_contacted` is true (Musab, 2026-12-28: the gyms are being messaged). From then on the week's `speaks_to: "gym"` piece alternates: one for an Amman owner (`city: "amman"`), one for owners everywhere. It counts inside the week's limits. An Amman owner's page **already exists**: the piece says take it over with the code we send you, and its ask is a message to @sparr.world, never sparr.world/apply (AMMAN.md §5).
 - **Read it on joins in Jordan** (`table.md`, *Amman*), every two weeks. If sign-ups rise and joins do not, the next two city pieces ask for a session tonight, not for the app. Say so in the notes.
 - The mechanism of a city piece is common knowledge: he should want to send it into his gym's group chat. If you cannot say why he would, the piece is not ready.
 
