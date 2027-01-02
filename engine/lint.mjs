@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimFails, withoutAllowedCount, wordsPerSecond } from "./city.mjs";
+import { gameFails } from "./game.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = process.argv[2];
@@ -24,7 +25,7 @@ const caption = read("caption.txt").trim();
 const slides = read("slides.json") ? JSON.parse(read("slides.json")).map((s) => Object.values(s).filter((v) => typeof v === "string").join(" ")).join("\n") : "";
 // Theme pieces (feed tiles and Stories, 2026-12-07) carry their words in tiles.json.
 const tilesSpec = read("tiles.json") ? JSON.parse(read("tiles.json")) : null;
-const tileText = tilesSpec ? (tilesSpec.tiles ?? []).map((t) => [t.headline, t.label, t.question, t.kicker, t.ask, t.title, t.sub, t.step, ...(t.options ?? []), t.card?.title, t.card?.line, t.card?.cta, t.chip?.text, ...(t.pins ?? []).map((p) => p.text)].filter((v) => typeof v === "string").join(" ")).join("\n") : "";
+const tileText = tilesSpec ? (tilesSpec.tiles ?? []).map((t) => [t.headline, t.label, t.question, t.kicker, t.ask, t.title, t.sub, t.step, t.address, ...(t.options ?? []), t.card?.title, t.card?.line, t.card?.cta, t.chip?.text, ...(t.pins ?? []).map((p) => p.text)].filter((v) => typeof v === "string").join(" ")).join("\n") : "";
 const all = [script, caption, slides, tileText].join("\n");
 const fail = [], hold = [], warn = [];
 const norm = (s) => s.replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").toLowerCase();
@@ -44,6 +45,12 @@ if (brief.city != null && brief.city !== "" && brief.city !== cfg.city?.name) fa
 if (brief.city && caption && !/#(عمان|عمّان|amman)/i.test(caption)) fail.push("a city piece: one of the five hashtags is the city (AMMAN.md §5)");
 if (brief.city && (brief.speaks_to === "gym") && !cfg.city?.gyms_contacted) fail.push("speaks to an owner in the city before Musab has messaged the gyms (config city.gyms_contacted)");
 if (brief.city && N.includes(norm("فاضية بمنطقتك"))) fail.push("the empty-map lines on a city piece: here he finds the gyms (AMMAN.md §6)");
+// Musab, 2027-01-02 (SHADOW.md): the game is spoken of only when everybody can play it, and its coins are never money.
+{
+  const sf = path.join(ROOT, "data/app/stores.json");
+  fail.push(...gameFails(all, brief, cfg.game, fs.existsSync(sf) ? J(sf) : null, new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10)));
+  if (brief.feature === cfg.game?.name && !brief.game) fail.push(`feature ${brief.feature} needs brief.game`);
+}
 if (brief.music) fail.push("brief.music: no video has music (Musab, 2026-12-27)");
 // Musab, 2026-12-07: never say anything about what a gym pays. Nothing about a gym's
 // price, plan or a free listing is said: not free, not paid, not a price. Fighters' use stays free (FACTS).
@@ -251,7 +258,7 @@ for (const re of [/جدول/, /برنامج\s*(ال)?(نادي|جيم)/, /(حص�
 // 2026-12-19 (DOCTRINE §2): cool without ego. Never these labels for the viewer.
 for (const re of [/(انت|إنت|انتا)\s*(وحش|اسطوره|ملك|الفا)/, /\balpha\b/i, /(الناس|معظم الناس|اغلب الناس)\s*(ضعاف|خوافين|كسالى|soft)/]) { const m = norm(all).match(re); if (m) fail.push(`an ego label or a sneer («${m[0]}»): praise the act, never the man's rank (DOCTRINE §2)`); }
 if (brief.feature != null && brief.feature !== "") {
-  if (!["coaching", "gyms-map", "groups"].includes(brief.feature)) fail.push(`brief.feature «${brief.feature}» is not coaching, gyms-map or groups`);
+  if (!["coaching", "gyms-map", "groups", "shadow"].includes(brief.feature)) fail.push(`brief.feature «${brief.feature}» is not coaching, gyms-map, groups or shadow`);
   if ((brief.job ?? "") !== "convert") fail.push("a feature reel has job convert: the fighter's problem first, the feature as the answer");
 }
 // Musab, 2026-12-11 (HARD_RULES §4d): an invite is sent by the fighter to his coach or his gym's owner.

@@ -135,6 +135,15 @@ else {
       md += `\n## Amman (the city plan, standards/AMMAN.md §7)\n\nRead by country: Jordan. ${jo.accounts} accounts, ${opt("data/account/latest.json", {}).followers_by_country?.JO ?? "?"} followers on Instagram. The number that decides is joins; sign-ups up with joins flat is the failure.\n\n| window | sign-ups | sessions posted | held | held with a joiner | joins |\n|---|--:|--:|--:|--:|--:|\n`;
       for (const [k, v] of [["last 7 days", jo.last_7d], ["7 days before", jo.previous_7d], ["last 30 days", jo.last_30d]]) md += `| ${k} | ${v.signups} | ${v.sessions_posted} | ${v.sessions_held} | ${v.with_a_joiner} | ${v.joins} |\n`;
     }
+    const gm = appLatest.game, sto = opt("data/app/stores.json", null);
+    if (gm) {
+      const p = (v) => (v.seen ? `${v.updated} of ${v.seen} (${f(v.pct)}%)` : "nobody seen"), sum = (o) => (o ? Object.values(o).reduce((a, b) => a + b, 0) : "");
+      md += `\n## The game (standards/SHADOW.md §7)\n\nStores: App Store ${sto?.ios ?? "?"}, Google Play ${sto?.android ?? "?"}; ${sto?.live_since ? `both have ${gm.min_version} since ${sto.live_since}` : `**not live on both**: ${gm.min_version} is needed, nothing about the game goes out`}. ${gm.players_total ?? "?"} people have played, ${gm.new_players_7d ?? "?"} for the first time in the last 7 days.\n\n**Current users on ${gm.min_version} or later** (people whose phone told us its version):\n\n| seen in | iPhone | Android | all |\n|---|--:|--:|--:|\n| last 7 days | ${p(gm.seen_7d.ios)} | ${p(gm.seen_7d.android)} | ${p(gm.seen_7d.all)} |\n| last 30 days | ${p(gm.seen_30d.ios)} | ${p(gm.seen_30d.android)} | ${p(gm.seen_30d.all)} |\n`;
+      if (gm.days?.length) {
+        md += `\n| day | saw the card | opened | played | first time | back next day | from Today / push / inbox / link | shares |\n|---|--:|--:|--:|--:|--:|---|--:|\n`;
+        for (const d of gm.days.slice(-14)) md += `| ${d.day} | ${d.card_seen ?? ""} | ${d.opened ?? ""} | ${d.played ?? ""} | ${d.first_time ?? ""} | ${d.back_next_day?.n ? `${d.back_next_day.k} of ${d.back_next_day.n}` : ""} | ${d.from ? [d.from.today, d.from.push, d.from.inbox, d.from.link].join(" / ") : ""} | ${sum(d.shares)} |\n`;
+      }
+    }
     md += `\nSign-ups in 30 days by country: ${Object.entries(appLatest.signups_30d_by_country).map(([k, v]) => `${k} ${v}`).join(", ")}.\n`;
   }
   md += `\n## The app, day by day (30 days, Amman days)\n\n| day | reel posted | sign-ups | sessions posted | sessions held | joins | first-time hosts |\n|---|---|--:|--:|--:|--:|--:|\n`;

@@ -25,6 +25,8 @@ jobs:
         run: node engine/pronounce.test.mjs && python3 engine/ear_test.py
       - name: The plan's city rules and an identity film's length
         run: node engine/city.test.mjs
+      - name: The game layer (live on both stores first, coins never money, the week's shape)
+        run: node engine/game.test.mjs
       - name: Every script parses
         run: |
           for f in engine/*.mjs clock/src/*.js; do node --check "$f"; done

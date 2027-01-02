@@ -5,6 +5,7 @@ run-name: "${{ github.workflow }} · ${{ (inputs.test && 'test') || 'tick' }}"
 # Once a day, before the evening sessions: if no Story went up today (by the engine or by hand) and none
 # is planned, read the day's real sessions from the app, render one Story frame in the theme and post it.
 # No agent runs here: the frame is made from numbers only (engine/tonight.mjs), checked by lint and qa.
+# Musab, 2027-01-02: on set weekdays the frame is the game's score of the day instead (engine/shadow_day.mjs).
 on:
   schedule:
     - cron: "15 13 * * *" # 16:15 Amman (clock/ starts it on time; this line is the fallback)
@@ -43,7 +44,11 @@ jobs:
         run: node engine/app.mjs today "$(jq -r '.stories.tonight.window_hours // 14' engine/config.json)"
       - name: Decide
         id: plan
-        run: node engine/tonight.mjs plan "${{ steps.today.outputs.stories_today || 1 }}"
+        env: { UP: "${{ steps.today.outputs.stories_today || 1 }}" }
+        # On its weekdays, Sparr's shadow (the day's score to beat, standards/SHADOW.md §6); else tonight's sessions.
+        run: |
+          node engine/shadow_day.mjs plan "$UP" | tee /tmp/shadow.json
+          [ "$(jq -r .id /tmp/shadow.json)" != "" ] || node engine/tonight.mjs plan "$UP"
       - uses: ./.github/actions/setup
         if: steps.plan.outputs.id != ''
         with: { studio: "true" }

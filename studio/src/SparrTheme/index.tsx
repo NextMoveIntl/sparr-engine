@@ -28,7 +28,8 @@ export type Tile =
   | { layout: "proof"; number: string; headline: string; date: string; label?: string }
   | { layout: "marker"; label?: string }
   | { layout: "tonight"; title: string; sub?: string; sessions: SessionRow[]; ask?: string }
-  | { layout: "question"; photo?: string; kicker?: string; question: string; options?: [string, string]; ask: string; pins?: Pin[] }
+  | { layout: "question"; lead?: string; photo?: string; kicker?: string; question: string; options?: [string, string]; ask: string; pins?: Pin[] }
+  | { layout: "score"; photo: string; title: string; number: string; question: string; address?: string; sub?: string; ask: string }
   | { layout: "steps"; ground?: "bone" | "paper"; step: string; headline: string; screen: string; label?: string };
 
 export type ThemeProps = { tile: Tile; format: "feed" | "story"; index?: number; total?: number };
@@ -244,6 +245,26 @@ export const SparrTheme: React.FC<ThemeProps> = ({ tile: t, format }) => {
     );
   }
 
+  // The game's score to beat (standards/SHADOW.md §6). Figures as the game shows them, so the number he lands on is the one he saw.
+  if (t.layout === "score") {
+    return (
+      <AbsoluteFill style={{ background: C.ink, color: "#fff" }}>
+        <Img src={src(t.photo)} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: "translateY(-3%) scale(1.07)" }} />
+        <AbsoluteFill style={{ background: "linear-gradient(rgba(13,13,14,.82),rgba(13,13,14,.1) 30%,transparent 38%,rgba(13,13,14,.94) 62%)" }} />
+        <Inner story={story} style={{ alignItems: "center", textAlign: "center" }}>
+          <Head size={8} color="#fff">{t.title}</Head>
+          <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", alignItems: "center" }}>
+            <div style={{ fontFamily: ALEX, fontWeight: 700, fontSize: u(story ? 32 : 26), lineHeight: 0.95, direction: "ltr" }}>{t.number}</div>
+            <Head size={10} color="#fff">{t.question}</Head>
+            {t.address ? <span style={{ marginTop: u(5), background: "#F7F6F2", color: C.ink, borderRadius: 99, padding: `${u(2.6)}px ${u(6)}px`, fontFamily: ALEX, fontWeight: 700, fontSize: u(5.4), lineHeight: 1.2, direction: "ltr" }}>{t.address}</span> : null}
+            {t.sub ? <Label color="#fff" style={{ marginTop: u(2.4) }}>{t.sub}</Label> : null}
+            <Head size={5} color="#fff" style={{ marginTop: u(5) }}>{t.ask}</Head>
+          </div>
+        </Inner>
+      </AbsoluteFill>
+    );
+  }
+
   if (t.layout === "question") {
     return (
       <AbsoluteFill style={{ background: C.ink, color: C.bone }}>
@@ -251,6 +272,7 @@ export const SparrTheme: React.FC<ThemeProps> = ({ tile: t, format }) => {
         <Pins pins={t.pins} H={H} />
         <Inner story={story}>
           {t.kicker ? <Label color="#fff" style={{ marginBottom: u(2) }}>{t.kicker}</Label> : null}
+          {t.lead ? <Head size={6} color="#fff" style={{ marginBottom: u(2) }}>{t.lead}</Head> : null}
           <Head size={11} color="#fff">{t.question}</Head>
           <Cut />
         </Inner>

@@ -116,6 +116,18 @@
   "per_week": { "reels": 1, "stories": 2, "feed": 1 },
   "_note": "Musab, 2026-12-27: win Amman first (standards/AMMAN.md). A layer on the week, never the account. gyms_contacted turned true on 2026-12-28 on his word (\"we are contacting them, start marketing\"): pieces may speak to an Amman owner. Set it false to stop them. One city at a time; the next one starts when Amman holds."
  },
+ "game": {
+  "name": "shadow",
+  "enabled": true,
+  "min_version": "3.4.0",
+  "ios_id": 6789573948,
+  "android_id": "com.stride.sparr",
+  "launch_days": 21,
+  "launch": { "reels": 1, "stories": 2, "feed": 1, "max": 5, "update": true },
+  "steady": { "reels": 0, "stories": 1, "feed": 0, "max": 3, "update": false },
+  "daily_story": { "enabled": true, "weekdays": { "launch": [0, 2, 4], "steady": [2] } },
+  "_note": "Musab, 2027-01-02: content about the Sparr game so current users update, play it and share it (standards/SHADOW.md). Nothing goes out until engine/stores.mjs sees min_version on the App Store and Google Play; then the first launch_days run at the launch counts and the rest at steady. daily_story: story.yml posts the day's score to beat on those weekdays (0 is Sunday). enabled false stops all of it. For a later release with something to update for, raise min_version: it is a new launch."
+ },
  "holds": {
   "amateur_fighter_named": "fail",
   "club_or_gym_named": "fail",
@@ -132,7 +144,11 @@
    "reel-question",
    "proof",
    "community",
-   "invite"
+   "invite",
+   "for-gyms",
+   "for-coaches",
+   "read-him",
+   "game-update"
   ],
   "max_sets_per_day": 2,
   "max_frames_per_set": 4,

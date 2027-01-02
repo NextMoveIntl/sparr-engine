@@ -8,6 +8,7 @@ You are headless on a Linux runner. The piece is in `## This run`.
 
 1. `standards/SOCIAL_THEME.md` (it governs every feed post and Story from 2026-12-09), `standards/STORIES.md` for a Story, `standards/HARD_RULES.md`, `standards/FACTS.md`, `standards/POST_STANDARD.md` (captions and hashtags).
 2. `studio/src/SparrTheme/index.tsx`: the layouts (`photo`, `screen`, `statement`, `proof`, `marker`, `steps`, and for Stories `question`, `tonight`) and the pins.
+2b. A game piece (`brief.game`): `standards/SHADOW.md` §5 and §8. Its pictures are `theme/game/*.jpg`, as they are. On `read-him`, the still and the answer must match the table in §8. The `score` layout is for the score to beat.
 3. The piece: `brief.json`, `tiles.json`, `caption.txt` (a Story has no caption).
 4. The live grid: the newest eight feed posts in `data/library/` (their JPEGs), so the next tile keeps the row rule.
 

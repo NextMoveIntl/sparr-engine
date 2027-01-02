@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { planErrors } from "./city.mjs";
+import { planErrors as gameErrors } from "./game.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const J = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
@@ -130,7 +131,7 @@ if (cmd === "next") {
   const dest = path.join(ROOT, "data/library", slug);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.renameSync(dir, dest);
-  W(path.join(dest, "meta.json"), { slug, kind: p.kind, made_by: "engine", posted: true, name: brief.premise?.slice(0, 60) ?? a, class: brief.class ?? null, shape: brief.shape ?? null, job: brief.job ?? null, model: brief.model?.slug ?? null, campaign: brief.campaign ?? null, target_seconds: brief.target_seconds ?? null, post_hour: p.post_hour ?? null, youtube: p.youtube_video ?? null, tiktok: p.tiktok_draft ?? null, duration_s: p.duration_s ?? null, composition: p.composition ?? null, voice: vo.voice ?? null, hook: brief.hook_onscreen ?? null, frame0_world: brief.frame0?.world ?? p.frame0_world ?? null, feature: brief.feature ?? null, invite: brief.invite ?? null, speaks_to: brief.speaks_to ?? null, trial: p.trial_posted ?? null, media_id: b, permalink: rest[0] ?? null, critic_score: fs.existsSync(path.join(dest, "critic.json")) ? J(path.join(dest, "critic.json")).score : null });
+  W(path.join(dest, "meta.json"), { slug, kind: p.kind, made_by: "engine", posted: true, name: brief.premise?.slice(0, 60) ?? a, class: brief.class ?? null, shape: brief.shape ?? null, job: brief.job ?? null, model: brief.model?.slug ?? null, campaign: brief.campaign ?? null, target_seconds: brief.target_seconds ?? null, post_hour: p.post_hour ?? null, youtube: p.youtube_video ?? null, tiktok: p.tiktok_draft ?? null, duration_s: p.duration_s ?? null, composition: p.composition ?? null, voice: vo.voice ?? null, hook: brief.hook_onscreen ?? null, frame0_world: brief.frame0?.world ?? p.frame0_world ?? null, feature: brief.feature ?? null, invite: brief.invite ?? null, speaks_to: brief.speaks_to ?? null, game: brief.game ?? null, game_ask: brief.game_ask ?? null, trial: p.trial_posted ?? null, media_id: b, permalink: rest[0] ?? null, critic_score: fs.existsSync(path.join(dest, "critic.json")) ? J(path.join(dest, "critic.json")).score : null });
   if (p.kind === "story") {
     const sf = path.join(ROOT, "data/stories", `${b}.json`), prev = fs.existsSync(sf) ? J(sf) : {};
     W(sf, { ...prev, id: b, story_ids: p.story_ids ?? [b], library: slug, format: brief.format ?? p.format ?? null, job: brief.job ?? p.job ?? null, posted_utc: prev.posted_utc ?? new Date().toISOString(), posted_amman: ammanNow.toISOString().slice(0, 16).replace("T", " ") });
@@ -181,7 +182,7 @@ if (cmd === "next") {
   // Musab, 2026-12-07 (HARD_RULES §4b): frame 0 rotates, the features are told, and two misses trigger recovery.
   {
     const WORLDS = ["ring-overhead", "gym-floor", "pov", "close-object", "body-part", "face-off", "low-canvas", "walked-down", "ring-profile"];
-    const FEATURES = ["coaching", "gyms-map", "groups"];
+    const FEATURES = ["coaching", "gyms-map", "groups", "shadow"];
     const hist = frame0History(); // reels already posted or queued, oldest first: { date, id, world }
     const reelsAhead = ahead.filter((s) => s.kind === "reel");
     const seq = [...hist.filter((h) => !reelsAhead.some((s) => s.id === h.id)), ...reelsAhead.map((s) => ({ date: s.date, id: s.id, world: s.frame0_world ?? null, shape: s.shape ?? null, job: s.job, planned: s.status === "planned" }))].sort((x, y) => x.date.localeCompare(y.date));
@@ -206,7 +207,7 @@ if (cmd === "next") {
       if (s.feature && s.job !== "convert") err.push(`${s.id}: a feature reel has job convert (the problem first, the feature as the answer)`);
     }
     const feat = reelsAhead.filter((s) => s.feature);
-    for (const [lo, hi] of [[1, 7], [8, 14]]) { const n = feat.filter((s) => s.date >= addDays(today, lo) && s.date <= addDays(today, hi)).length; if (n < 2) err.push(`${n} feature reels for ${addDays(today, lo)} to ${addDays(today, hi)}; at least 2 a week (coaching, gyms-map, groups), Musab 2026-12-07`); }
+    for (const [lo, hi] of [[1, 7], [8, 14]]) { const n = feat.filter((s) => s.date >= addDays(today, lo) && s.date <= addDays(today, hi)).length; if (n < 2) err.push(`${n} feature reels for ${addDays(today, lo)} to ${addDays(today, hi)}; at least 2 a week (${FEATURES.join(", ")}), Musab 2026-12-07`); }
     for (let i = 1; i < feat.length; i++) { if (feat[i].feature === feat[i - 1].feature && (feat[i].status === "planned")) err.push(`${feat[i].id}: the same feature («${feat[i].feature}») twice in a row; rotate`); if (addDays(feat[i - 1].date, 1) === feat[i].date && feat[i].status === "planned") err.push(`${feat[i].id}: feature reels on consecutive days`); }
     // Musab, 2026-12-11 (HARD_RULES §4d): invite the coaches and the gyms, every week, through the fighter's send.
     for (const s of all14.filter((s) => s.status === "planned" && s.invite != null)) {
@@ -233,6 +234,8 @@ if (cmd === "next") {
     }
     // Musab, 2026-12-27 (AMMAN.md): the city layer.
     err.push(...planErrors(all14, today, cfg.city));
+    // Musab, 2027-01-02 (SHADOW.md): the game layer, once the game is on both stores.
+    { const sf = path.join(ROOT, "data/app/stores.json"); err.push(...gameErrors(all14, today, cfg.game, fs.existsSync(sf) ? J(sf) : null)); }
     // Recovery: the last two posted reels both missed the skip target at their latest reading.
     const tf = path.join(ROOT, "data/insights/table.json");
     if (fs.existsSync(tf)) {

@@ -18,10 +18,12 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { atLeast } from "./game.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
-const CFG = JSON.parse(fs.readFileSync(path.join(HERE, "config.json"), "utf8")).app ?? {};
+const ALL = JSON.parse(fs.readFileSync(path.join(HERE, "config.json"), "utf8"));
+const CFG = ALL.app ?? {}, GAME = ALL.game;
 const DAY = 864e5, AMMAN = 3 * 36e5;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -109,7 +111,7 @@ async function load() {
   if (!sa) return null;
   const token = await accessToken(sa);
   const [u, a, h] = await Promise.all([
-    readAll(sa, token, "users", ["createdOn", "username", "latitude", "longitude", "detectedCountry", "platform", "lastActive"]),
+    readAll(sa, token, "users", ["createdOn", "username", "latitude", "longitude", "detectedCountry", "platform", "lastActive", "appVersion"]),
     readAll(sa, token, "activities", ["creatorId", "participants", "verifiedAttendees", "scheduledTimestamp", "createdAt", "status"]),
     readAll(sa, token, "hub_activities", ["coachId", "participants", "verifiedAttendees", "dateMillis", "createdAt", "status"]),
   ]);
@@ -119,7 +121,12 @@ async function load() {
     readAll(sa, token, "hub_applications", ["status", "submittedAt"]).catch(() => null),
     readAll(sa, token, "hubs", ["status"]).catch(() => null),
   ]);
-  return { sa, u, a, h, c, ga, g };
+  // The game (standards/SHADOW.md §7): the server's own nightly counts, and when each player first played.
+  const [gd, gp] = await Promise.all([
+    readAll(sa, token, "shadow_metrics_daily", ["day", "all.people", "all.visits.source", "all.shares", "returned", "firstTimers", "push.sent", "pushTaps"]).catch(() => null),
+    readAll(sa, token, "shadow_players", ["playedAt"]).catch(() => null),
+  ]);
+  return { sa, u, a, h, c, ga, g, gd, gp };
 }
 
 async function pull() {
@@ -132,6 +139,7 @@ async function pull() {
     named: typeof x.username === "string" && x.username.length > 0,
     located: x.latitude != null && Number.isFinite(+x.latitude) && Number.isFinite(+x.longitude) && !(+x.latitude === 0 && +x.longitude === 0),
     country: typeof x.detectedCountry === "string" && x.detectedCountry ? x.detectedCountry : "unset",
+    version: typeof x.appVersion === "string" ? x.appVersion : null,
     platform: x.platform === "ios" || x.platform === "android" ? x.platform : "unknown",
   }));
   const sess = [
@@ -233,6 +241,21 @@ async function pull() {
       sessions_held: g.length, with_a_joiner: g.filter((s) => s.joiners.length > 0).length, joins: g.reduce((n, s) => n + s.joiners.length, 0) };
   };
   const quiet = daily.slice(-29, -1).map((d) => d.signups);
+  // Who already has the game: of the people seen in the last 7 and 30 days whose phone told us its version.
+  const updated = (d) => Object.fromEntries(["ios", "android", "all"].map((pf) => {
+    const seen = users.filter((x) => x.last && now - x.last <= d * DAY && x.version && (pf === "all" || x.platform === pf));
+    const n = seen.filter((x) => atLeast(x.version, GAME.min_version)).length;
+    return [pf, { seen: seen.length, updated: n, pct: pct(n, seen.length) }];
+  }));
+  const players = (data.gp ?? []).filter((x) => !skip(x.id)).map((x) => toMs(x.playedAt)).filter(Boolean);
+  const gameNow = GAME ? {
+    min_version: GAME.min_version, seen_7d: updated(7), seen_30d: updated(30),
+    players_total: data.gp ? players.length : null, new_players_7d: data.gp ? players.filter((t) => now - t <= 7 * DAY).length : null,
+    days: data.gd ? data.gd.sort((x, y) => String(x.day).localeCompare(String(y.day))).slice(-28).map((x) => ({
+      day: x.day, card_seen: x.all?.people?.seen ?? null, opened: x.all?.people?.opened ?? null, played: x.all?.people?.played ?? null, finished: x.all?.people?.finished ?? null,
+      from: x.all?.visits?.source ?? null, shares: x.all?.shares ?? null, first_time: x.firstTimers ?? null, back_next_day: x.returned?.d1 ?? null, back_after_7d: x.returned?.d7 ?? null,
+      beaten_push: x.push?.sent ?? null, beaten_push_taps: x.pushTaps ?? null })) : null,
+  } : null;
   const latest = {
     pulled: new Date(now).toISOString(),
     note: "Aggregates only. The owner's own account is excluded from hosting and joining numbers.",
@@ -254,6 +277,7 @@ async function pull() {
       gyms_active: data.g ? data.g.filter((x) => x.status === "ACTIVE").length : null,
       note: "Never said on the feed (FACTS.md). Read after invite pieces (HARD_RULES §4d).",
     },
+    game: gameNow,
     signups_by_platform_by_day: Object.fromEntries(Object.entries(platformByDay).sort().map(([k, v]) => [k, safeBreakdown(v, 3)])),
   };
   const dir = path.join(ROOT, "data", "app");

@@ -67,6 +67,10 @@ jobs:
         continue-on-error: true
         env: { APP_SA_B64: "${{ secrets.APP_SA_B64 }}" }
         run: node engine/app.mjs pull
+      # Which version a stranger can install tonight: the game layer opens by itself when both stores have it.
+      - name: The stores
+        continue-on-error: true
+        run: node engine/stores.mjs
       - name: Table
         run: node engine/table.mjs
       # What posts best on each platform, refitted on tonight's numbers, and the draws the planner follows.
